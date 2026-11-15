@@ -47,3 +47,22 @@
 ## 3. Regression Verdict
 Zero regressions detected. All fixes remain stable and fully functional across subsequent user flows and tenant contexts.
 
+---
+
+## 4. V10 Deep Worst-Case & Edge-Case Audit Suite
+
+| Suite / Scenario | Input / Attack Vector | System Defense / Handling | Result |
+| :--- | :--- | :--- | :---: |
+| **Auth: SQL Injection** | `' OR '1'='1` in email & password | Parameterized query rejected with 401 Unauthorized, 0 exceptions | **PASS (Safe)** |
+| **Auth: Malformed Inputs** | `notanemail`, `short` | Form validation & server 401 banner, 0 crash | **PASS (Safe)** |
+| **Leads: Non-Existent Search** | `###NONEXISTENT_9999###` | Empty-state card with "Clear Filters" recovery, 0 errors | **PASS** |
+| **Leads: XSS & Unicode Injection**| `<script>alert('xss')</script> Elon Musk 🔥` | HTML/Script escaped as plain text literal, 0 popups | **PASS (Safe)** |
+| **Comments: Malicious Payload**| `<script>fetch('/stolen')</script><b>Note</b>` | Escaped as plain text, 0 exfiltration, timeline ordered | **PASS (Safe)** |
+| **Kanban: Concurrency Tokens**| Stage transitions `New` &rarr; `Contacted` &rarr; `Interested` | Optimistic lock tokens incremented `v1` &rarr; `v2` &rarr; `v3` | **PASS** |
+| **Employees: Duplicate Onboarding**| Duplicate email `admin@acme.com` | Handled with conflict alert banner, 0 duplicate user | **PASS** |
+| **Employees: Status Lifecycle** | Toggle active/suspended | `PATCH 200 OK`, reactive badge & button switch | **PASS** |
+| **Company: Special Characters** | `Acme Corp & Co. <International> #1` | `PUT 200 OK`, persisted across reload, reverted to `Acme Corp` | **PASS** |
+| **WhatsApp: Edge Account** | Third number `+15557778899`, `PHONE_EDGE_001` | `POST 201 Created`, rendered active in numbers table | **PASS** |
+| **Security: Role Guard** | `employee@acme.com` direct URL navigation | Admin sidebar hidden, `/settings/company` readonly, `/employees` redirected | **PASS (Enforced)** |
+| **Multi-Tenancy: Beta Isolation** | `admin@beta.com` inspection | 100% isolated to Beta data, 0 Acme records leaked | **PASS (0 Leaks)** |
+
