@@ -172,10 +172,37 @@ export interface KanbanColumn {
                     }
                   </div>
 
-                  <!-- Card Meta Row: Phone & Source -->
-                  <div class="card-meta-row">
-                    <span class="phone-badge">{{ card.phoneNumber ?? 'No phone' }}</span>
-                    <span class="source-tag">{{ getSourceLabel(card.source) }}</span>
+                  <!-- Deal Value (kanban.jpg style) -->
+                  <div class="card-deal-value">
+                    $36,000
+                  </div>
+
+                  <!-- Industry & Tag Pills -->
+                  <div class="card-tags-row">
+                    <span class="tag-pill tag-purple">Technology</span>
+                    <span class="tag-pill tag-red">B2B</span>
+                    <span class="tag-pill tag-green">{{ getSourceLabel(card.source) }}</span>
+                  </div>
+
+                  <!-- Star Rating Indicator -->
+                  <div class="card-stars-row">
+                    <span class="star-active">&#x2605;</span>
+                    <span class="star-active">&#x2605;</span>
+                    <span class="star-active">&#x2605;</span>
+                    <span class="star-active">&#x2605;</span>
+                    <span class="star-inactive">&#x2606;</span>
+                  </div>
+
+                  <!-- Card Meta Row: Pin & Phone & Date -->
+                  <div class="card-location-row">
+                    <span class="location-pin">&#x26B2;</span>
+                    <span class="phone-text">{{ card.phoneNumber ?? 'Direct Client' }}</span>
+                  </div>
+
+                  <!-- Date badge -->
+                  <div class="card-date-row">
+                    <span class="date-icon">&#x1F4C5;</span>
+                    <span>{{ formatCardDate(card.createdAt) }}</span>
                   </div>
 
                   <!-- Last Message Snippet (if available) -->
@@ -795,5 +822,15 @@ export class KanbanComponent implements OnInit, OnDestroy {
   getAvatarInitial(name?: string): string {
     if (!name || !name.trim()) return '?';
     return name.trim().charAt(0).toUpperCase();
+  }
+
+  formatCardDate(isoDate: string | null | undefined): string {
+    if (!isoDate) return '15 Nov 2026';
+    try {
+      const d = new Date(isoDate);
+      return d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch {
+      return '15 Nov 2026';
+    }
   }
 }

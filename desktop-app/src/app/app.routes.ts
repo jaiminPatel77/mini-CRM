@@ -31,6 +31,20 @@ export const routes: Routes = [
           import('./features/kanban/kanban.component').then((m) => m.KanbanComponent),
       },
       {
+        path: 'activities',
+        loadComponent: () =>
+          import('./features/activities/activity-timeline.component').then(
+            (m) => m.ActivityTimelineComponent,
+          ),
+      },
+      {
+        path: 'comments',
+        loadComponent: () =>
+          import('./features/comments/comments-page.component').then(
+            (m) => m.CommentsPageComponent,
+          ),
+      },
+      {
         path: 'employees',
         loadComponent: () =>
           import('./features/employees/employees.component').then((m) => m.EmployeesComponent),

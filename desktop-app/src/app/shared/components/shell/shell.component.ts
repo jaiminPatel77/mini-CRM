@@ -244,12 +244,16 @@ export class ShellComponent implements OnInit, OnDestroy {
     { label: 'Dashboard', route: '/dashboard', icon: '&#x25A6;' },
     { label: 'My Leads', route: '/leads', icon: '&#x1F464;' },
     { label: 'Kanban Board', route: '/kanban', icon: '&#x25A5;' },
+    { label: 'Activity Timeline', route: '/activities', icon: '&#x23F0;' },
+    { label: 'Comments / Notes', route: '/comments', icon: '&#x1F4AC;' },
   ];
 
   readonly adminWorkspaceNav: readonly NavItem[] = [
     { label: 'Dashboard', route: '/dashboard', icon: '&#x25A6;' },
     { label: 'Leads', route: '/leads', icon: '&#x1F464;' },
     { label: 'Kanban Board', route: '/kanban', icon: '&#x25A5;' },
+    { label: 'Activity Timeline', route: '/activities', icon: '&#x23F0;' },
+    { label: 'Comments / Notes', route: '/comments', icon: '&#x1F4AC;' },
   ];
 
   readonly adminSettingsNav: readonly NavItem[] = [
