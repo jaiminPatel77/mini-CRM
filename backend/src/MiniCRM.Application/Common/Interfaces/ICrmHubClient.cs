@@ -1,3 +1,4 @@
+using MiniCRM.Application.Announcements.Models;
 using MiniCRM.Application.Comments.Models;
 using MiniCRM.Application.Leads.Models;
 using MiniCRM.Application.Notifications.Models;
@@ -12,5 +13,6 @@ public interface ICrmHubClient
     Task LeadActivityAdded(LeadActivityDto activity);
     Task LeadCommentAdded(CommentDto comment);
     Task WhatsAppMessageReceived(MessageDto message);
+    Task AnnouncementPublished(NotificationDto notification);
 }
 

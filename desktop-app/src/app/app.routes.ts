@@ -72,6 +72,14 @@ export const routes: Routes = [
           ),
         canActivate: [roleGuard(['PlatformOwner'])],
       },
+      {
+        path: 'platform/announcements',
+        loadComponent: () =>
+          import('./features/platform/announcements/announcements.component').then(
+            (m) => m.AnnouncementsComponent,
+          ),
+        canActivate: [roleGuard(['PlatformOwner'])],
+      },
     ],
   },
   { path: '**', redirectTo: '' },

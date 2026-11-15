@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using MiniCRM.Api.Hubs;
+using MiniCRM.Application.Announcements.Models;
 using MiniCRM.Application.Comments.Models;
 using MiniCRM.Application.Common.Interfaces;
 using MiniCRM.Application.Leads.Models;
@@ -62,6 +63,13 @@ public class CrmNotificationService : ICrmNotificationService
         var group = CrmHub.GetCompanyGroupName(companyId);
         _logger.LogDebug("Broadcasting WhatsAppMessageReceived for lead {LeadId} to group {Group}", message.LeadId, group);
         await _hubContext.Clients.Group(group).WhatsAppMessageReceived(message);
+    }
+
+    public async Task PublishAnnouncementNotificationAsync(Guid companyId, NotificationDto notification, CancellationToken cancellationToken = default)
+    {
+        var group = CrmHub.GetCompanyGroupName(companyId);
+        _logger.LogInformation("Broadcasting AnnouncementPublished {AnnouncementId} to group {Group}", notification.AnnouncementId, group);
+        await _hubContext.Clients.Group(group).AnnouncementPublished(notification);
     }
 }
 

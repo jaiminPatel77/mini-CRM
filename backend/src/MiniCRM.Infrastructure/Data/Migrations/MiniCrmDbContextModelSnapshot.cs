@@ -22,6 +22,70 @@ namespace MiniCRM.Infrastructure.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MiniCRM.Domain.Entities.Announcement", b =>
+                {
+                    b.Property<Guid>("AnnouncementId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Audience")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TargetScope")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AnnouncementId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.ToTable("Announcements", (string)null);
+                });
+
+            modelBuilder.Entity("MiniCRM.Domain.Entities.AnnouncementCompanyTarget", b =>
+                {
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AnnouncementId", "CompanyId");
+
+                    b.HasIndex("CompanyId");
+
+                    b.ToTable("AnnouncementCompanyTargets", (string)null);
+                });
+
             modelBuilder.Entity("MiniCRM.Domain.Entities.Company", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -90,6 +154,35 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("CompanyUsers", (string)null);
+                });
+
+            modelBuilder.Entity("MiniCRM.Domain.Entities.CompanyUserLimits", b =>
+                {
+                    b.Property<Guid>("LimitId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("MaxAdmins")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxEmployees")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("LimitId");
+
+                    b.HasIndex("CompanyId")
+                        .IsUnique();
+
+                    b.ToTable("CompanyUserLimits", (string)null);
                 });
 
             modelBuilder.Entity("MiniCRM.Domain.Entities.Lead", b =>
@@ -392,6 +485,44 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("MiniCRM.Domain.Entities.UserNotification", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("NotificationId");
+
+                    b.HasIndex("AnnouncementId");
+
+                    b.HasIndex("CompanyId", "IsRead");
+
+                    b.HasIndex("UserId", "IsRead");
+
+                    b.ToTable("UserNotifications", (string)null);
+                });
+
             modelBuilder.Entity("MiniCRM.Domain.Entities.WhatsAppAccount", b =>
                 {
                     b.Property<Guid>("WhatsAppAccountId")
@@ -491,6 +622,36 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                     b.ToTable("WhatsAppInbox", (string)null);
                 });
 
+            modelBuilder.Entity("MiniCRM.Domain.Entities.Announcement", b =>
+                {
+                    b.HasOne("MiniCRM.Domain.Entities.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+                });
+
+            modelBuilder.Entity("MiniCRM.Domain.Entities.AnnouncementCompanyTarget", b =>
+                {
+                    b.HasOne("MiniCRM.Domain.Entities.Announcement", "Announcement")
+                        .WithMany("CompanyTargets")
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MiniCRM.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Announcement");
+
+                    b.Navigation("Company");
+                });
+
             modelBuilder.Entity("MiniCRM.Domain.Entities.CompanyUser", b =>
                 {
                     b.HasOne("MiniCRM.Domain.Entities.Company", "Company")
@@ -508,6 +669,17 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                     b.Navigation("Company");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MiniCRM.Domain.Entities.CompanyUserLimits", b =>
+                {
+                    b.HasOne("MiniCRM.Domain.Entities.Company", "Company")
+                        .WithOne()
+                        .HasForeignKey("MiniCRM.Domain.Entities.CompanyUserLimits", "CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("MiniCRM.Domain.Entities.Lead", b =>
@@ -621,6 +793,33 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MiniCRM.Domain.Entities.UserNotification", b =>
+                {
+                    b.HasOne("MiniCRM.Domain.Entities.Announcement", "Announcement")
+                        .WithMany("UserNotifications")
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MiniCRM.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MiniCRM.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Announcement");
+
+                    b.Navigation("Company");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MiniCRM.Domain.Entities.WhatsAppAccount", b =>
                 {
                     b.HasOne("MiniCRM.Domain.Entities.Company", "Company")
@@ -630,6 +829,13 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("MiniCRM.Domain.Entities.Announcement", b =>
+                {
+                    b.Navigation("CompanyTargets");
+
+                    b.Navigation("UserNotifications");
                 });
 
             modelBuilder.Entity("MiniCRM.Domain.Entities.Company", b =>

@@ -106,16 +106,54 @@ public static class CompanyEndpoints
             IEmployeeService employeeService,
             CancellationToken ct) =>
         {
-            var updated = await employeeService.SetEmployeeStatusAsync(id, request.IsActive, ct);
-            if (!updated)
+            try
             {
-                return Results.NotFound(new { message = $"Employee '{id}' not found in active company." });
-            }
+                var updated = await employeeService.SetEmployeeStatusAsync(id, request.IsActive, ct);
+                if (!updated)
+                {
+                    return Results.NotFound(new { message = $"Employee '{id}' not found in active company." });
+                }
 
-            return Results.Ok(new { message = $"Employee active status updated to {request.IsActive}" });
+                return Results.Ok(new { message = $"Employee active status updated to {request.IsActive}" });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Problem(
+                    detail: ex.Message,
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Status Update Failed");
+            }
         })
         .WithName("UpdateEmployeeStatus")
         .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status400BadRequest);
+
+        // 3. Company Capacity
+        var capacityGroup = endpoints.MapGroup("/api/v1/company/capacity")
+            .WithTags("Company Capacity");
+
+        capacityGroup.MapGet("/", async (
+            ITenantContext tenantContext,
+            ICompanyService companyService,
+            CancellationToken ct) =>
+        {
+            if (!tenantContext.HasTenant || !tenantContext.CurrentCompanyId.HasValue)
+            {
+                return Results.BadRequest(new { message = "Company context is missing." });
+            }
+
+            var capacity = await companyService.GetCompanyCapacityAsync(tenantContext.CurrentCompanyId.Value, ct);
+            if (capacity == null)
+            {
+                return Results.NotFound(new { message = "Company capacity not found." });
+            }
+
+            return Results.Ok(capacity);
+        })
+        .WithName("GetCompanyCapacity")
+        .RequireAuthorization("RequireCompanyMember")
+        .Produces<CompanyCapacityDto>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound);
 
         return endpoints;

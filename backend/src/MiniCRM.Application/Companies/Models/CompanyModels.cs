@@ -7,7 +7,9 @@ public record CreateCompanyRequest(
     string CompanyCode,
     string AdminFullName,
     string AdminEmail,
-    string AdminPassword);
+    string AdminPassword,
+    int? MaxAdmins = 2,
+    int? MaxEmployees = 10);
 
 public record CompanyDto(
     Guid CompanyId,
@@ -46,5 +48,24 @@ public record PlatformDashboardSummaryDto(
     double SyncHealthPercentage,
     int RecentProvisioningCount,
     int SystemAlertsCount);
+
+public record CompanyUserLimitsDto(
+    Guid CompanyId,
+    int? MaxAdmins,
+    int? MaxEmployees,
+    int ActiveAdmins,
+    int ActiveEmployees);
+
+public record UpdateCompanyUserLimitsRequest(
+    int? MaxAdmins,
+    int? MaxEmployees);
+
+public record CompanyCapacityDto(
+    int ActiveAdmins,
+    int? MaxAdmins,
+    int ActiveEmployees,
+    int? MaxEmployees,
+    bool CanAddAdmin,
+    bool CanAddEmployee);
 
 

@@ -94,6 +94,15 @@ public class DataSeeder
                 JoinedAt = DateTime.UtcNow
             });
 
+            _dbContext.CompanyUserLimits.Add(new CompanyUserLimits
+            {
+                LimitId = Guid.NewGuid(),
+                CompanyId = companyA.CompanyId,
+                MaxAdmins = 2,
+                MaxEmployees = 10,
+                CreatedAt = DateTime.UtcNow
+            });
+
             // Employee A
             var empA = new User
             {
@@ -299,6 +308,15 @@ public class DataSeeder
                 JoinedAt = DateTime.UtcNow
             });
 
+            _dbContext.CompanyUserLimits.Add(new CompanyUserLimits
+            {
+                LimitId = Guid.NewGuid(),
+                CompanyId = companyB.CompanyId,
+                MaxAdmins = 1,
+                MaxEmployees = 5,
+                CreatedAt = DateTime.UtcNow
+            });
+
             var waAccountB = new WhatsAppAccount
             {
                 WhatsAppAccountId = Guid.NewGuid(),
@@ -331,6 +349,54 @@ public class DataSeeder
 
             await _dbContext.SaveChangesAsync(ct);
             _logger.LogInformation("Seeded Company A (Acme Corp) and Company B (Beta Industries) test data.");
+        }
+
+        // 3. Seed Welcome Announcement & User Notifications
+        var announcementExists = await _dbContext.Announcements
+            .IgnoreQueryFilters()
+            .AnyAsync(ct);
+
+        if (!announcementExists)
+        {
+            var owner = await _dbContext.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.IsPlatformOwner, ct);
+            if (owner != null)
+            {
+                var welcomeAnnouncement = new Announcement
+                {
+                    AnnouncementId = Guid.NewGuid(),
+                    Title = "Welcome to Mini CRM 2026 Enterprise Edition",
+                    Body = "System operational notice: Per-company user seat controls and real-time operational notifications are now fully active across all tenant environments.",
+                    Priority = AnnouncementPriority.Important,
+                    Audience = AnnouncementAudience.Both,
+                    TargetScope = AnnouncementTargetScope.AllCompanies,
+                    CreatedByUserId = owner.UserId,
+                    PublishedAt = DateTime.UtcNow,
+                    Status = AnnouncementStatus.Published,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _dbContext.Announcements.Add(welcomeAnnouncement);
+
+                var allUsers = await _dbContext.CompanyUsers
+                    .IgnoreQueryFilters()
+                    .Where(cu => cu.IsActive)
+                    .ToListAsync(ct);
+
+                foreach (var cu in allUsers)
+                {
+                    _dbContext.UserNotifications.Add(new UserNotification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        AnnouncementId = welcomeAnnouncement.AnnouncementId,
+                        UserId = cu.UserId,
+                        CompanyId = cu.CompanyId,
+                        IsRead = false,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await _dbContext.SaveChangesAsync(ct);
+                _logger.LogInformation("Seeded initial platform announcement and user notifications.");
+            }
         }
     }
 }

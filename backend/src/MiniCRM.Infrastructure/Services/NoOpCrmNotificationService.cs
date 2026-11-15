@@ -1,3 +1,4 @@
+using MiniCRM.Application.Announcements.Models;
 using MiniCRM.Application.Comments.Models;
 using MiniCRM.Application.Common.Interfaces;
 using MiniCRM.Application.Leads.Models;
@@ -23,6 +24,9 @@ public class NoOpCrmNotificationService : ICrmNotificationService
         => Task.CompletedTask;
 
     public Task PublishMessageReceivedAsync(Guid companyId, MessageDto message, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    public Task PublishAnnouncementNotificationAsync(Guid companyId, NotificationDto notification, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 }
 

@@ -14,7 +14,7 @@ namespace MiniCRM.IntegrationTests;
 public class KanbanAndCommentIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
     private readonly HttpClient _client;
-    private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private readonly JsonSerializerOptions _jsonOptions = CustomWebApplicationFactory.JsonOptions;
 
     public KanbanAndCommentIntegrationTests(CustomWebApplicationFactory factory)
     {

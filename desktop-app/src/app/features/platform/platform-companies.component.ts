@@ -63,6 +63,13 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
                     >
                       {{ c.isActive ? 'Suspend' : 'Activate' }}
                     </button>
+                    <button
+                      class="action-btn"
+                      style="background: #e2e8f0; color: #1e293b; margin-left: 0.5rem;"
+                      (click)="openLimitsModal(c)"
+                    >
+                      User Limits
+                    </button>
                   </td>
                 </tr>
               }
@@ -124,6 +131,29 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
                 />
               </div>
 
+              <div style="display: flex; gap: 1rem;">
+                <div class="form-group" style="flex: 1;">
+                  <label>Max Admins</label>
+                  <input
+                    type="number"
+                    min="1"
+                    [(ngModel)]="newCompany.maxAdmins"
+                    name="maxAdmins"
+                    placeholder="e.g. 5"
+                  />
+                </div>
+                <div class="form-group" style="flex: 1;">
+                  <label>Max Employees</label>
+                  <input
+                    type="number"
+                    min="1"
+                    [(ngModel)]="newCompany.maxEmployees"
+                    name="maxEmployees"
+                    placeholder="e.g. 50"
+                  />
+                </div>
+              </div>
+
               <div class="modal-actions">
                 <button type="button" class="secondary-btn" (click)="closeModal()">Cancel</button>
                 <button
@@ -132,6 +162,49 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
                   [disabled]="isSubmitting() || !isFormValid()"
                 >
                   {{ isSubmitting() ? 'Provisioning...' : 'Create Company' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      }
+
+      @if (showLimitsModal() && selectedCompanyForLimits()) {
+        <div class="modal-backdrop" (click)="closeLimitsModal()">
+          <div class="modal-card" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+              <h2>User Capacity Limits - {{ selectedCompanyForLimits()?.name }}</h2>
+              <button class="close-btn" (click)="closeLimitsModal()">&times;</button>
+            </div>
+            <form (ngSubmit)="submitLimitsUpdate()">
+              <div class="form-group">
+                <label>Max Admins</label>
+                <input
+                  type="number"
+                  min="1"
+                  [(ngModel)]="limitsForm.maxAdmins"
+                  name="editMaxAdmins"
+                  required
+                />
+              </div>
+              <div class="form-group">
+                <label>Max Employees</label>
+                <input
+                  type="number"
+                  min="1"
+                  [(ngModel)]="limitsForm.maxEmployees"
+                  name="editMaxEmployees"
+                  required
+                />
+              </div>
+              <div class="modal-actions">
+                <button type="button" class="secondary-btn" (click)="closeLimitsModal()">Cancel</button>
+                <button
+                  type="submit"
+                  class="primary-btn"
+                  [disabled]="isSubmittingLimits()"
+                >
+                  {{ isSubmittingLimits() ? 'Saving...' : 'Save Limits' }}
                 </button>
               </div>
             </form>
@@ -348,6 +421,9 @@ export class PlatformCompaniesComponent implements OnInit {
   readonly isLoading = signal(false);
   readonly isSubmitting = signal(false);
   readonly showModal = signal(false);
+  readonly showLimitsModal = signal(false);
+  readonly isSubmittingLimits = signal(false);
+  readonly selectedCompanyForLimits = signal<CompanyDto | null>(null);
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
 
@@ -356,6 +432,13 @@ export class PlatformCompaniesComponent implements OnInit {
     adminFullName: '',
     adminEmail: '',
     adminPassword: '',
+    maxAdmins: 5,
+    maxEmployees: 50,
+  };
+
+  limitsForm = {
+    maxAdmins: 5,
+    maxEmployees: 50,
   };
 
   ngOnInit(): void {
@@ -381,12 +464,59 @@ export class PlatformCompaniesComponent implements OnInit {
       adminFullName: '',
       adminEmail: '',
       adminPassword: '',
+      maxAdmins: 5,
+      maxEmployees: 50,
     };
     this.showModal.set(true);
   }
 
   closeModal(): void {
     this.showModal.set(false);
+  }
+
+  async openLimitsModal(company: CompanyDto): Promise<void> {
+    const companyId = company.id || company.companyId;
+    if (!companyId) return;
+
+    this.selectedCompanyForLimits.set(company);
+    this.errorMessage.set(null);
+    try {
+      const limits = await this.platformService.getUserLimits(companyId);
+      this.limitsForm = {
+        maxAdmins: limits.maxAdmins ?? 5,
+        maxEmployees: limits.maxEmployees ?? 50,
+      };
+      this.showLimitsModal.set(true);
+    } catch {
+      this.errorMessage.set('Failed to load company limits.');
+    }
+  }
+
+  closeLimitsModal(): void {
+    this.showLimitsModal.set(false);
+    this.selectedCompanyForLimits.set(null);
+  }
+
+  async submitLimitsUpdate(): Promise<void> {
+    const comp = this.selectedCompanyForLimits();
+    const companyId = comp?.id || comp?.companyId;
+    if (!companyId) return;
+
+    this.isSubmittingLimits.set(true);
+    this.errorMessage.set(null);
+    try {
+      await this.platformService.updateUserLimits(companyId, {
+        maxAdmins: this.limitsForm.maxAdmins,
+        maxEmployees: this.limitsForm.maxEmployees,
+      });
+      this.successMessage.set(`Updated user limits for "${comp?.name}".`);
+      this.closeLimitsModal();
+    } catch (err: unknown) {
+      const error = err as { error?: { message?: string } };
+      this.errorMessage.set(error?.error?.message ?? 'Failed to update company limits.');
+    } finally {
+      this.isSubmittingLimits.set(false);
+    }
   }
 
   isFormValid(): boolean {
@@ -411,6 +541,8 @@ export class PlatformCompaniesComponent implements OnInit {
         adminFullName: this.newCompany.adminFullName.trim(),
         adminEmail: this.newCompany.adminEmail.trim(),
         adminPassword: this.newCompany.adminPassword,
+        maxAdmins: this.newCompany.maxAdmins,
+        maxEmployees: this.newCompany.maxEmployees,
       });
 
       this.successMessage.set(`Successfully provisioned "${created.name}"!`);

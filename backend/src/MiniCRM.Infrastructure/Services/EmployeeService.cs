@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MiniCRM.Application.Common.Interfaces;
 using MiniCRM.Application.Employees.Models;
 using MiniCRM.Domain.Entities;
+using MiniCRM.Domain.Enums;
 using MiniCRM.Infrastructure.Data;
 
 namespace MiniCRM.Infrastructure.Services;
@@ -79,6 +80,26 @@ public class EmployeeService : IEmployeeService
             _dbContext.Users.Add(user);
         }
 
+        // Enforce per-company user limits
+        var limits = await _dbContext.CompanyUserLimits
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(l => l.CompanyId == activeCompanyId, ct);
+
+        if (limits != null)
+        {
+            var maxAllowed = request.Role == CompanyRole.Admin ? limits.MaxAdmins : limits.MaxEmployees;
+            if (maxAllowed.HasValue)
+            {
+                var activeCount = await _dbContext.CompanyUsers
+                    .CountAsync(cu => cu.CompanyId == activeCompanyId && cu.Role == request.Role && cu.IsActive, ct);
+
+                if (activeCount >= maxAllowed.Value)
+                {
+                    throw new InvalidOperationException($"Company has reached its seat limit of {maxAllowed.Value} active {request.Role}s.");
+                }
+            }
+        }
+
         var companyUser = new CompanyUser
         {
             CompanyUserId = Guid.NewGuid(),
@@ -91,6 +112,34 @@ public class EmployeeService : IEmployeeService
         };
 
         _dbContext.CompanyUsers.Add(companyUser);
+
+        // Materialize active unexpired announcements for the new member
+        var now = DateTime.UtcNow;
+        var activeAnnouncements = await _dbContext.Announcements
+            .IgnoreQueryFilters()
+            .Include(a => a.CompanyTargets)
+            .Where(a => a.Status == AnnouncementStatus.Published &&
+                        (!a.ExpiresAt.HasValue || a.ExpiresAt.Value > now) &&
+                        (a.Audience == AnnouncementAudience.Both ||
+                         (request.Role == CompanyRole.Admin && a.Audience == AnnouncementAudience.AdminOnly) ||
+                         (request.Role == CompanyRole.Employee && a.Audience == AnnouncementAudience.EmployeeOnly)) &&
+                        (a.TargetScope == AnnouncementTargetScope.AllCompanies ||
+                         a.CompanyTargets.Any(t => t.CompanyId == activeCompanyId)))
+            .ToListAsync(ct);
+
+        foreach (var ann in activeAnnouncements)
+        {
+            _dbContext.UserNotifications.Add(new UserNotification
+            {
+                NotificationId = Guid.NewGuid(),
+                AnnouncementId = ann.AnnouncementId,
+                UserId = user.UserId,
+                CompanyId = activeCompanyId,
+                IsRead = false,
+                CreatedAt = now
+            });
+        }
+
         await _dbContext.SaveChangesAsync(ct);
 
         return new EmployeeDto(
@@ -112,6 +161,39 @@ public class EmployeeService : IEmployeeService
         if (companyUser == null)
         {
             return false;
+        }
+
+        if (!isActive && companyUser.Role == CompanyRole.Admin)
+        {
+            var activeAdminCount = await _dbContext.CompanyUsers
+                .CountAsync(cu => cu.CompanyId == activeCompanyId && cu.Role == CompanyRole.Admin && cu.IsActive && cu.UserId != employeeUserId, ct);
+
+            if (activeAdminCount == 0)
+            {
+                throw new InvalidOperationException("Cannot deactivate the company's only remaining active administrator.");
+            }
+        }
+
+        if (isActive && !companyUser.IsActive)
+        {
+            var limits = await _dbContext.CompanyUserLimits
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(l => l.CompanyId == activeCompanyId, ct);
+
+            if (limits != null)
+            {
+                var maxAllowed = companyUser.Role == CompanyRole.Admin ? limits.MaxAdmins : limits.MaxEmployees;
+                if (maxAllowed.HasValue)
+                {
+                    var activeCount = await _dbContext.CompanyUsers
+                        .CountAsync(cu => cu.CompanyId == activeCompanyId && cu.Role == companyUser.Role && cu.IsActive, ct);
+
+                    if (activeCount >= maxAllowed.Value)
+                    {
+                        throw new InvalidOperationException($"Cannot reactivate {companyUser.Role}. Company seat limit of {maxAllowed.Value} active {companyUser.Role}s has been reached.");
+                    }
+                }
+            }
         }
 
         companyUser.IsActive = isActive;

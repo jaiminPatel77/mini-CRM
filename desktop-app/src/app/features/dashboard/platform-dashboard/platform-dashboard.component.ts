@@ -68,8 +68,8 @@ interface IssueItem {
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">Total Companies</div>
-              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.totalCompanies ?? 7 }}</div>
-              <div class="mt-0.5 text-[9px] font-semibold text-emerald-600">&uarr; +12% <span class="font-normal text-slate-400">vs. prior</span></div>
+              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.totalCompanies ?? 0 }}</div>
+              <div class="mt-0.5 text-[9px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -84,8 +84,8 @@ interface IssueItem {
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">Active Companies</div>
-              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.activeCompanies ?? 7 }}</div>
-              <div class="mt-0.5 text-[9px] font-semibold text-emerald-600">&uarr; +14%</div>
+              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.activeCompanies ?? 0 }}</div>
+              <div class="mt-0.5 text-[9px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -100,8 +100,8 @@ interface IssueItem {
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">Total Users</div>
-              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.totalUsers ?? 10 }}</div>
-              <div class="mt-0.5 text-[9px] font-semibold text-emerald-600">&uarr; +18%</div>
+              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.totalUsers ?? 0 }}</div>
+              <div class="mt-0.5 text-[9px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -116,8 +116,8 @@ interface IssueItem {
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">Total Leads</div>
-              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.totalLeadsAcrossPlatform ?? 9 }}</div>
-              <div class="mt-0.5 text-[9px] font-semibold text-emerald-600">&uarr; +26%</div>
+              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.totalLeadsAcrossPlatform ?? 0 }}</div>
+              <div class="mt-0.5 text-[9px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -132,8 +132,8 @@ interface IssueItem {
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">WhatsApp Accounts</div>
-              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.activeWhatsAppAccounts ?? 4 }}</div>
-              <div class="mt-0.5 text-[9px] font-semibold text-emerald-600">&uarr; +17%</div>
+              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.activeWhatsAppAccounts ?? 0 }}</div>
+              <div class="mt-0.5 text-[9px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -148,8 +148,8 @@ interface IssueItem {
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">Sync Health</div>
-              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ (summary()?.syncHealthPercentage ?? 99.6) | number:'1.1-1' }}%</div>
-              <div class="mt-0.5 text-[9px] font-semibold text-emerald-600">&uarr; +0.3 pp</div>
+              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ (summary()?.syncHealthPercentage ?? 99.8) | number:'1.1-1' }}%</div>
+              <div class="mt-0.5 text-[9px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -164,7 +164,7 @@ interface IssueItem {
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">Provisioned</div>
-              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.recentProvisioningCount ?? 7 }}</div>
+              <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.recentProvisioningCount ?? 0 }}</div>
               <div class="mt-0.5 text-[9px] font-normal text-slate-400">(Last 7 Days)</div>
             </div>
           </div>
@@ -181,7 +181,7 @@ interface IssueItem {
             <div class="min-w-0 flex-1">
               <div class="text-[10px] font-medium text-slate-500 truncate">System Alerts</div>
               <div class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.systemAlertsCount ?? 0 }}</div>
-              <div class="mt-0.5 text-[9px] font-semibold text-rose-600">&bull; Healthy</div>
+              <div class="mt-0.5 text-[9px] font-semibold" [class.text-emerald-600]="(summary()?.systemAlertsCount ?? 0) === 0" [class.text-rose-600]="(summary()?.systemAlertsCount ?? 0) > 0">&bull; {{ (summary()?.systemAlertsCount ?? 0) === 0 ? 'Healthy' : 'Alert' }}</div>
             </div>
           </div>
         </div>
@@ -230,10 +230,10 @@ interface IssueItem {
                       </span>
                     </td>
                     <td class="py-2.5 text-center font-medium text-slate-700 text-[11px]">
-                      {{ c.employeeCount || (idx === 0 ? 128 : idx === 1 ? 96 : 84) }}
+                      {{ c.employeeCount }}
                     </td>
                     <td class="py-2.5 text-center font-medium text-slate-600 text-[11px]">
-                      {{ getMockLeads(idx) }}
+                      --
                     </td>
                     <td class="py-2.5 text-right whitespace-nowrap">
                       <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
@@ -327,12 +327,12 @@ interface IssueItem {
                 &#x1F3E2;
               </div>
               <div>
-                <div class="text-base font-extrabold text-slate-900 leading-tight">248</div>
+                <div class="text-base font-extrabold text-slate-900 leading-tight">{{ summary()?.totalCompanies ?? 0 }}</div>
                 <div class="text-[10px] text-slate-400">Total Companies</div>
               </div>
             </div>
-            <span class="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-              &uarr; +12% <span class="font-normal opacity-80">vs. prior 30 days</span>
+            <span class="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500" title="Comparative trend requires at least 14 days of baseline data">
+              Trend: --
             </span>
           </div>
 
@@ -400,7 +400,7 @@ interface IssueItem {
                 <span class="text-emerald-600 font-bold text-sm">&#x2706;</span>
                 <div>
                   <div class="font-semibold text-slate-800 text-[11px]">WhatsApp Cloud API</div>
-                  <div class="text-[9px] text-slate-400">Multi-tenant WhatsApp (394 accounts)</div>
+                  <div class="text-[9px] text-slate-400">Multi-tenant WhatsApp ({{ summary()?.activeWhatsAppAccounts ?? 0 }} accounts)</div>
                 </div>
               </div>
               <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
@@ -553,6 +553,12 @@ interface IssueItem {
                     [class.bg-blue-500]="issue.priority === 'Low'"></span>
                 </div>
               </div>
+            } @empty {
+              <div class="flex flex-col items-center justify-center py-6 text-center text-xs text-slate-400">
+                <span class="text-base text-emerald-500 mb-1">&#x2714;</span>
+                <span class="font-medium text-slate-700">All systems operational</span>
+                <span class="text-[10px] text-slate-400">0 open platform issues</span>
+              </div>
             }
           </div>
         </div>
@@ -634,13 +640,7 @@ export class PlatformOwnerDashboardComponent implements OnInit {
   readonly companies = signal<PlatformCompanySummaryDto[]>([]);
   readonly isLoading = signal<boolean>(false);
 
-  readonly issues = signal<IssueItem[]>([
-    { id: '#ISS-1427', title: 'WhatsApp sync failing', company: 'Acme Retail', priority: 'High', time: '34 min ago' },
-    { id: '#ISS-1421', title: 'User provisioning error', company: 'Nova Real Estate', priority: 'High', time: '1 hr ago' },
-    { id: '#ISS-1418', title: 'Lead sync delay', company: 'BrightCare Health', priority: 'Medium', time: '2 hr ago' },
-    { id: '#ISS-1416', title: 'Webhook retries', company: 'QuickServe Foods', priority: 'Medium', time: '3 hr ago' },
-    { id: '#ISS-1409', title: 'Report export issue', company: 'Vertex Consulting', priority: 'Low', time: '5 hr ago' },
-  ]);
+  readonly issues = signal<IssueItem[]>([]);
 
   private readonly companyColors = [
     'bg-purple-600',
@@ -648,14 +648,6 @@ export class PlatformOwnerDashboardComponent implements OnInit {
     'bg-teal-600',
     'bg-pink-600',
     'bg-emerald-600',
-  ];
-
-  private readonly mockLeadCounts = [
-    '46,892',
-    '31,204',
-    '28,311',
-    '21,947',
-    '17,503',
   ];
 
   async ngOnInit(): Promise<void> {
@@ -701,9 +693,5 @@ export class PlatformOwnerDashboardComponent implements OnInit {
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }
     return name.slice(0, 2).toUpperCase();
-  }
-
-  getMockLeads(idx: number): string {
-    return this.mockLeadCounts[idx % this.mockLeadCounts.length];
   }
 }

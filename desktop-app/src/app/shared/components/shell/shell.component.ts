@@ -2,10 +2,11 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { ConnectionState } from '../../../core/models/notification.models';
+import { ConnectionState, NotificationDto } from '../../../core/models/notification.models';
 import { ApiHealthService } from '../../../core/services/api-health.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ElectronBridgeService } from '../../../core/services/electron-bridge.service';
+import { NotificationService } from '../../../core/services/notification.service';
 import { SignalRService } from '../../../core/services/signalr.service';
 
 interface NavItem {
@@ -116,13 +117,108 @@ interface NavItem {
 
         <!-- Right: Notifications, User Profile & Window Controls -->
         <div class="flex items-center gap-2.5">
-          <!-- Notification Bell -->
-          <button class="relative rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors" title="Notifications">
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-            </svg>
-            <span class="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-blue-600"></span>
-          </button>
+          <!-- Notification Bell & Flyout -->
+          <div class="relative">
+            <button
+              (click)="toggleNotifications()"
+              class="relative rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+              title="Notifications"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+              </svg>
+              @if (notificationService.unreadCount() > 0) {
+                <span class="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-blue-600 px-1 text-[9px] font-bold text-white shadow-xs">
+                  {{ notificationService.unreadCount() > 99 ? '99+' : notificationService.unreadCount() }}
+                </span>
+              }
+            </button>
+
+            <!-- Notification Flyout Dropdown -->
+            @if (isNotificationOpen()) {
+              <div
+                class="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl z-50 overflow-hidden"
+              >
+                <!-- Flyout Header -->
+                <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-slate-800">Notifications</span>
+                    @if (notificationService.unreadCount() > 0) {
+                      <span class="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                        {{ notificationService.unreadCount() }} new
+                      </span>
+                    }
+                  </div>
+                  @if (notificationService.unreadCount() > 0) {
+                    <button
+                      (click)="markAllNotificationsRead()"
+                      class="text-[11px] font-medium text-blue-600 hover:text-blue-800 transition-colors"
+                    >
+                      Mark all read
+                    </button>
+                  }
+                </div>
+
+                <!-- Flyout Items List -->
+                <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                  @if (notificationService.isLoading()) {
+                    <div class="py-6 text-center text-xs text-slate-400">Loading notifications...</div>
+                  } @else if (notificationService.notifications().length === 0) {
+                    <div class="py-8 text-center">
+                      <div class="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 mb-2">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                        </svg>
+                      </div>
+                      <p class="text-xs font-semibold text-slate-700">No notifications yet</p>
+                      <p class="text-[10px] text-slate-400">You're all caught up!</p>
+                    </div>
+                  } @else {
+                    @for (item of notificationService.notifications(); track item.notificationId) {
+                      <div
+                        (click)="selectNotification(item)"
+                        class="p-3 text-left hover:bg-slate-50 cursor-pointer transition-colors flex gap-2.5 items-start"
+                        [class.bg-blue-50/20]="!item.isRead"
+                      >
+                        <!-- Priority Indicator Dot -->
+                        <div class="mt-1 shrink-0">
+                          @switch (item.priority) {
+                            @case ('Urgent') {
+                              <span class="inline-block h-2 w-2 rounded-full bg-rose-500"></span>
+                            }
+                            @case ('Important') {
+                              <span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span>
+                            }
+                            @default {
+                              <span class="inline-block h-2 w-2 rounded-full bg-blue-500"></span>
+                            }
+                          }
+                        </div>
+
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-semibold text-slate-900 truncate" [class.font-bold]="!item.isRead">
+                              {{ item.title }}
+                            </span>
+                            <span class="text-[10px] text-slate-400 shrink-0">
+                              {{ item.createdAt | date: 'shortTime' }}
+                            </span>
+                          </div>
+                          <p class="text-[11px] text-slate-600 line-clamp-2 mt-0.5">
+                            {{ item.body }}
+                          </p>
+                        </div>
+
+                        @if (!item.isRead) {
+                          <span class="mt-1 h-1.5 w-1.5 rounded-full bg-blue-600 shrink-0" title="Unread"></span>
+                        }
+                      </div>
+                    }
+                  }
+                </div>
+              </div>
+            }
+          </div>
 
           <!-- User Profile Dropdown Pill -->
           @if (auth.currentUser(); as user) {
@@ -166,12 +262,16 @@ interface NavItem {
                 <a
                   [routerLink]="item.route"
                   routerLinkActive="bg-blue-50 text-blue-600 font-semibold border-blue-200"
+                  [routerLinkActiveOptions]="{ exact: true }"
                   class="flex items-center justify-between rounded-lg border border-transparent px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                 >
                   <div class="flex items-center gap-2.5">
                     @switch (item.iconName) {
                       @case ('dashboard') {
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
+                      }
+                      @case ('announcements') {
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /></svg>
                       }
                       @case ('companies') {
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
@@ -213,6 +313,7 @@ interface NavItem {
                 <a
                   [routerLink]="item.route"
                   routerLinkActive="bg-blue-50 text-blue-600 font-semibold border-blue-200"
+                  [routerLinkActiveOptions]="{ exact: true }"
                   class="flex items-center justify-between rounded-lg border border-transparent px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                 >
                   <div class="flex items-center gap-2.5">
@@ -257,6 +358,7 @@ interface NavItem {
                 <a
                   [routerLink]="item.route"
                   routerLinkActive="bg-blue-50 text-blue-600 font-semibold border-blue-200"
+                  [routerLinkActiveOptions]="{ exact: true }"
                   class="flex items-center justify-between rounded-lg border border-transparent px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                 >
                   <div class="flex items-center gap-2.5">
@@ -314,6 +416,43 @@ interface NavItem {
           <router-outlet />
         </main>
       </div>
+
+      <!-- Selected Notification View Modal -->
+      @if (selectedNotification(); as n) {
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div class="w-full max-w-md rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden">
+            <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3 bg-slate-50/50">
+              <div class="flex items-center gap-2">
+                <span
+                  class="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                  [class.bg-rose-100]="n.priority === 'Urgent'"
+                  [class.text-rose-700]="n.priority === 'Urgent'"
+                  [class.bg-amber-100]="n.priority === 'Important'"
+                  [class.text-amber-700]="n.priority === 'Important'"
+                  [class.bg-blue-100]="n.priority === 'Standard'"
+                  [class.text-blue-700]="n.priority === 'Standard'"
+                >
+                  {{ n.priority }}
+                </span>
+                <span class="text-[11px] text-slate-400">{{ n.createdAt | date: 'medium' }}</span>
+              </div>
+              <button (click)="selectedNotification.set(null)" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+            </div>
+            <div class="p-4 space-y-2">
+              <h3 class="text-sm font-bold text-slate-900">{{ n.title }}</h3>
+              <p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">{{ n.body }}</p>
+            </div>
+            <div class="border-t border-slate-100 px-4 py-2.5 flex justify-end">
+              <button
+                (click)="selectedNotification.set(null)"
+                class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -322,10 +461,13 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly apiHealth = inject(ApiHealthService);
   readonly auth = inject(AuthService);
   readonly signalR = inject(SignalRService);
+  readonly notificationService = inject(NotificationService);
 
   readonly isElectron = this.bridge.isElectron;
   readonly appVersion = signal<string>('2.4.0');
   readonly signalRState = signal<ConnectionState>('disconnected');
+  readonly isNotificationOpen = signal<boolean>(false);
+  readonly selectedNotification = signal<NotificationDto | null>(null);
   private signalRSub: Subscription | null = null;
 
   readonly employeeNav: readonly NavItem[] = [
@@ -352,6 +494,7 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   readonly platformNav: readonly NavItem[] = [
     { label: 'Dashboard', route: '/dashboard', iconName: 'dashboard' },
+    { label: 'Announcements', route: '/platform/announcements', iconName: 'announcements' },
     { label: 'Companies', route: '/platform', iconName: 'companies' },
     { label: 'Provisioning', route: '/platform', iconName: 'provisioning' },
     { label: 'Users', route: '/platform', iconName: 'users' },
@@ -375,6 +518,27 @@ export class ShellComponent implements OnInit, OnDestroy {
 
     if (this.auth.currentUser()?.companyId) {
       void this.signalR.start();
+      this.notificationService.loadNotifications().subscribe({ error: () => {} });
+    }
+  }
+
+  toggleNotifications(): void {
+    const nextState = !this.isNotificationOpen();
+    this.isNotificationOpen.set(nextState);
+    if (nextState && this.auth.currentUser()?.companyId) {
+      this.notificationService.loadNotifications().subscribe({ error: () => {} });
+    }
+  }
+
+  markAllNotificationsRead(): void {
+    this.notificationService.markAllAsRead().subscribe({ error: () => {} });
+  }
+
+  selectNotification(item: NotificationDto): void {
+    this.selectedNotification.set(item);
+    this.isNotificationOpen.set(false);
+    if (!item.isRead) {
+      this.notificationService.markAsRead(item.notificationId).subscribe({ error: () => {} });
     }
   }
 

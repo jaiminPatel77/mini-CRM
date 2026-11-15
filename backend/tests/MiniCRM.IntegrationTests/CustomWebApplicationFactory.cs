@@ -8,6 +8,12 @@ namespace MiniCRM.IntegrationTests;
 
 public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
+    public static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+    };
+
     private readonly SqliteConnection _connection;
     private static bool _initialized = false;
     private static readonly object _lock = new();

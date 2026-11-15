@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EmployeeDto } from '../../core/models/auth.models';
+import { CompanyCapacityDto } from '../../core/models/notification.models';
 import { AuthService } from '../../core/services/auth.service';
 import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/services/company-employee.service';
 
@@ -24,6 +25,37 @@ import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/servic
       }
       @if (successMessage()) {
         <div class="alert-banner success">{{ successMessage() }}</div>
+      }
+
+      <!-- Seat Capacity Bar -->
+      @if (capacity(); as cap) {
+        <div class="capacity-card" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap;">
+          <div style="display: flex; gap: 2rem; align-items: center;">
+            <div>
+              <div style="font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase;">Admin Seats</div>
+              <div style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-top: 0.2rem;">
+                {{ cap.activeAdmins }} <span style="font-size: 0.85rem; font-weight: 500; color: #94a3b8;">/ {{ cap.maxAdmins ?? '∞' }}</span>
+              </div>
+            </div>
+            <div style="width: 1px; height: 32px; background: #e2e8f0;"></div>
+            <div>
+              <div style="font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase;">Employee Seats</div>
+              <div style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-top: 0.2rem;">
+                {{ cap.activeEmployees }} <span style="font-size: 0.85rem; font-weight: 500; color: #94a3b8;">/ {{ cap.maxEmployees ?? '∞' }}</span>
+              </div>
+            </div>
+          </div>
+
+          @if (!cap.canAddEmployee && !cap.canAddAdmin) {
+            <div style="display: flex; align-items: center; gap: 0.5rem; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.8rem; color: #be123c;">
+              <span>⚠️ Maximum company seat limits reached. Contact Platform Administrator to add seats.</span>
+            </div>
+          } @else if (!cap.canAddEmployee) {
+            <div style="display: flex; align-items: center; gap: 0.5rem; background: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.8rem; color: #b45309;">
+              <span>⚠️ Employee seat limit reached ({{ cap.activeEmployees }}/{{ cap.maxEmployees }}).</span>
+            </div>
+          }
+        </div>
       }
 
       <div class="table-card">
@@ -361,6 +393,7 @@ export class EmployeesComponent implements OnInit {
   private readonly auth = inject(AuthService);
 
   readonly employees = signal<EmployeeDto[]>([]);
+  readonly capacity = signal<CompanyCapacityDto | null>(null);
   readonly isLoading = signal(false);
   readonly isSubmitting = signal(false);
   readonly showModal = signal(false);
@@ -386,8 +419,14 @@ export class EmployeesComponent implements OnInit {
     this.isLoading.set(true);
     this.errorMessage.set(null);
     try {
-      const data = await this.employeeService.getEmployees();
+      const [data, cap] = await Promise.all([
+        this.employeeService.getEmployees(),
+        this.employeeService.getCapacity().catch(() => null),
+      ]);
       this.employees.set(data);
+      if (cap) {
+        this.capacity.set(cap);
+      }
     } catch {
       this.errorMessage.set('Failed to load team members.');
     } finally {

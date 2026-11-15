@@ -11,5 +11,8 @@ public interface ICompanyService
     Task<CompanyProfileDto?> GetCompanyProfileAsync(Guid companyId, CancellationToken ct = default);
     Task<CompanyProfileDto?> UpdateCompanyProfileAsync(Guid companyId, UpdateCompanyProfileRequest request, CancellationToken ct = default);
     Task<PlatformDashboardSummaryDto> GetPlatformSummaryAsync(CancellationToken ct = default);
+    Task<CompanyUserLimitsDto?> GetCompanyUserLimitsAsync(Guid companyId, CancellationToken ct = default);
+    Task<CompanyUserLimitsDto?> UpdateCompanyUserLimitsAsync(Guid companyId, UpdateCompanyUserLimitsRequest request, CancellationToken ct = default);
+    Task<CompanyCapacityDto> GetCompanyCapacityAsync(Guid companyId, CancellationToken ct = default);
 }
 

@@ -2,7 +2,7 @@ import { inject, Injectable, OnDestroy } from '@angular/core';
 import * as signalR from '@microsoft/signalr';
 import { Observable, Subject } from 'rxjs';
 import { CommentDto, LeadActivityDto, LeadDto, MessageDto } from '../models/leads.models';
-import { ConnectionState, LeadStatusChangedNotification } from '../models/notification.models';
+import { ConnectionState, LeadStatusChangedNotification, NotificationDto } from '../models/notification.models';
 import { AuthService } from './auth.service';
 
 @Injectable({ providedIn: 'root' })
@@ -38,6 +38,9 @@ export class SignalRService implements OnDestroy {
 
   private readonly _messageReceived$ = new Subject<MessageDto>();
   readonly messageReceived$: Observable<MessageDto> = this._messageReceived$.asObservable();
+
+  private readonly _announcementPublished$ = new Subject<NotificationDto>();
+  readonly announcementPublished$: Observable<NotificationDto> = this._announcementPublished$.asObservable();
 
   private currentState: ConnectionState = 'disconnected';
 
@@ -128,6 +131,10 @@ export class SignalRService implements OnDestroy {
 
     connection.on('WhatsAppMessageReceived', (message: MessageDto) => {
       this._messageReceived$.next(message);
+    });
+
+    connection.on('AnnouncementPublished', (notification: NotificationDto) => {
+      this._announcementPublished$.next(notification);
     });
 
     connection.onreconnecting((error) => {

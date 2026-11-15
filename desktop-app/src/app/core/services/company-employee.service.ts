@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { EmployeeDto } from '../models/auth.models';
+import { CompanyCapacityDto } from '../models/notification.models';
 import { AuthService } from './auth.service';
 
 export interface CreateEmployeeRequest {
@@ -41,6 +42,12 @@ export class CompanyEmployeeService {
       this.http.patch<EmployeeDto>(`${this.auth.apiBaseUrl}/api/v1/company/employees/${id}/status`, {
         isActive,
       }),
+    );
+  }
+
+  async getCapacity(): Promise<CompanyCapacityDto> {
+    return firstValueFrom(
+      this.http.get<CompanyCapacityDto>(`${this.auth.apiBaseUrl}/api/v1/company/capacity`)
     );
   }
 }

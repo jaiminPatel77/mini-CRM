@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IWhatsAppAccountService, WhatsAppAccountService>();
         services.AddHostedService<WhatsAppInboxBackgroundWorker>();
         services.TryAddScoped<ICrmNotificationService, NoOpCrmNotificationService>();
+        services.AddScoped<IAnnouncementService, AnnouncementService>();
         services.AddScoped<DataSeeder>();
 
         services.AddHealthChecks();
@@ -43,6 +44,7 @@ public static class DependencyInjection
         {
             services.AddDbContext<MiniCrmDbContext>((sp, options) =>
             {
+                options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
                 var conn = sp.GetService<SqliteConnection>();
                 if (conn != null)
                 {

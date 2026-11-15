@@ -19,7 +19,7 @@ public class WhatsAppWebhookIntegrationTests : IClassFixture<CustomWebApplicatio
 {
     private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
-    private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private readonly JsonSerializerOptions _jsonOptions = CustomWebApplicationFactory.JsonOptions;
     private readonly string _configuredAppSecret = "MiniCrmMetaAppSecretDefault2026!";
     private readonly string _configuredVerifyToken = "MiniCrmMetaVerifyToken2026!";
 

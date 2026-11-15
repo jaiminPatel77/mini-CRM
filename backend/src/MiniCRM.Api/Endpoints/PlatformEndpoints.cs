@@ -59,6 +59,46 @@ public static class PlatformEndpoints
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound);
 
+        group.MapGet("/{id:guid}/user-limits", async (
+            Guid id,
+            ICompanyService companyService,
+            CancellationToken ct) =>
+        {
+            var limits = await companyService.GetCompanyUserLimitsAsync(id, ct);
+            if (limits == null)
+            {
+                return Results.NotFound(new { message = $"Company limits for '{id}' not found." });
+            }
+
+            return Results.Ok(limits);
+        })
+        .WithName("GetCompanyUserLimits")
+        .Produces<CompanyUserLimitsDto>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status404NotFound);
+
+        group.MapPut("/{id:guid}/user-limits", async (
+            Guid id,
+            UpdateCompanyUserLimitsRequest request,
+            ICompanyService companyService,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var updated = await companyService.UpdateCompanyUserLimitsAsync(id, request, ct);
+                return Results.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Problem(
+                    detail: ex.Message,
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "User Limits Update Failed");
+            }
+        })
+        .WithName("UpdateCompanyUserLimits")
+        .Produces<CompanyUserLimitsDto>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status400BadRequest);
+
         var dashboardGroup = endpoints.MapGroup("/api/v1/platform/dashboard")
             .WithTags("Platform Dashboard")
             .RequireAuthorization("RequirePlatformOwner");

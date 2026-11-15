@@ -31,6 +31,10 @@ public class MiniCrmDbContext : DbContext
     public DbSet<LeadComment> LeadComments => Set<LeadComment>();
     public DbSet<WhatsAppAccount> WhatsAppAccounts => Set<WhatsAppAccount>();
     public DbSet<WhatsAppInboxItem> WhatsAppInbox => Set<WhatsAppInboxItem>();
+    public DbSet<CompanyUserLimits> CompanyUserLimits => Set<CompanyUserLimits>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<AnnouncementCompanyTarget> AnnouncementCompanyTargets => Set<AnnouncementCompanyTarget>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -56,6 +60,9 @@ public class MiniCrmDbContext : DbContext
 
         modelBuilder.Entity<WhatsAppAccount>()
             .HasQueryFilter(w => !HasTenant || w.CompanyId == CurrentTenantCompanyId);
+
+        modelBuilder.Entity<UserNotification>()
+            .HasQueryFilter(un => !HasTenant || un.CompanyId == CurrentTenantCompanyId);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

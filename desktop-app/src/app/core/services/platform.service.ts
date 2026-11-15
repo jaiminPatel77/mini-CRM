@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CompanyDto } from '../models/auth.models';
+import { CompanyUserLimitsDto, UpdateCompanyUserLimitsRequest } from '../models/notification.models';
 import { AuthService } from './auth.service';
 
 export interface ProvisionCompanyRequest {
@@ -10,6 +11,8 @@ export interface ProvisionCompanyRequest {
   adminEmail: string;
   adminPassword: string;
   companyCode?: string;
+  maxAdmins?: number;
+  maxEmployees?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -43,6 +46,8 @@ export class PlatformService {
       adminFullName: request.adminFullName,
       adminEmail: request.adminEmail,
       adminPassword: request.adminPassword,
+      maxAdmins: request.maxAdmins,
+      maxEmployees: request.maxEmployees,
     };
 
     const res = await firstValueFrom(
@@ -55,6 +60,26 @@ export class PlatformService {
       isActive: res.status === 'Active' || res.status === 1 || res.isActive === true,
       createdAtUtc: res.createdAt || res.createdAtUtc,
     };
+  }
+
+  async getUserLimits(companyId: string): Promise<CompanyUserLimitsDto> {
+    return firstValueFrom(
+      this.http.get<CompanyUserLimitsDto>(
+        `${this.auth.apiBaseUrl}/api/v1/platform/companies/${companyId}/user-limits`
+      )
+    );
+  }
+
+  async updateUserLimits(
+    companyId: string,
+    req: UpdateCompanyUserLimitsRequest
+  ): Promise<CompanyUserLimitsDto> {
+    return firstValueFrom(
+      this.http.put<CompanyUserLimitsDto>(
+        `${this.auth.apiBaseUrl}/api/v1/platform/companies/${companyId}/user-limits`,
+        req
+      )
+    );
   }
 
   async toggleCompanyStatus(id: string, isActive: boolean): Promise<any> {

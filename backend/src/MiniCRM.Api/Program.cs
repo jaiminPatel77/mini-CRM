@@ -205,6 +205,10 @@ try
     // Phase 9 Dashboard & Reports
     app.MapDashboardEndpoints();
 
+    // V13 Notifications & Announcements
+    app.MapAnnouncementEndpoints();
+    app.MapNotificationEndpoints();
+
     app.Run();
 }
 catch (HostAbortedException)

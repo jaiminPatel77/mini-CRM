@@ -71,9 +71,8 @@ interface MiniKanbanCard {
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-slate-500">Total Leads</div>
               <div class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.totalLeads ?? 0 }}</div>
-              <div class="mt-1 flex items-center text-[10px] font-semibold text-emerald-600">
-                <span>&uarr; +12%</span>
-                <span class="ml-1 font-normal text-slate-400">vs. prior period</span>
+              <div class="mt-1 flex items-center text-[10px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">
+                <span>Trend: --</span>
               </div>
             </div>
           </div>
@@ -88,7 +87,7 @@ interface MiniKanbanCard {
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-slate-500">New</div>
               <div class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.newCount ?? 0 }}</div>
-              <div class="mt-1 text-[10px] font-semibold text-emerald-600">&uarr; +18%</div>
+              <div class="mt-1 text-[10px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -104,7 +103,7 @@ interface MiniKanbanCard {
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-slate-500">Interested</div>
               <div class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.interestedCount ?? 0 }}</div>
-              <div class="mt-1 text-[10px] font-semibold text-emerald-600">&uarr; +9%</div>
+              <div class="mt-1 text-[10px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -120,7 +119,7 @@ interface MiniKanbanCard {
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-slate-500">Contacted</div>
               <div class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.contactedCount ?? 0 }}</div>
-              <div class="mt-1 text-[10px] font-semibold text-emerald-600">&uarr; +14%</div>
+              <div class="mt-1 text-[10px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -136,7 +135,7 @@ interface MiniKanbanCard {
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-slate-500">Follow-up</div>
               <div class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.followUpCount ?? 0 }}</div>
-              <div class="mt-1 text-[10px] font-semibold text-rose-600">&darr; -6%</div>
+              <div class="mt-1 text-[10px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -152,7 +151,7 @@ interface MiniKanbanCard {
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-slate-500">Converted</div>
               <div class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.convertedCount ?? 0 }}</div>
-              <div class="mt-1 text-[10px] font-semibold text-emerald-600">&uarr; +22%</div>
+              <div class="mt-1 text-[10px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>
@@ -168,7 +167,7 @@ interface MiniKanbanCard {
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-slate-500">Not Interested</div>
               <div class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">{{ summary()?.notInterestedCount ?? 0 }}</div>
-              <div class="mt-1 text-[10px] font-semibold text-rose-600">&uarr; +4%</div>
+              <div class="mt-1 text-[10px] font-medium text-slate-400" title="Comparative trend requires at least 14 days of baseline data">Trend: --</div>
             </div>
           </div>
         </div>

@@ -79,6 +79,17 @@ public class CompanyService : ICompanyService
         };
 
         _dbContext.CompanyUsers.Add(companyUser);
+
+        var limits = new CompanyUserLimits
+        {
+            LimitId = Guid.NewGuid(),
+            CompanyId = company.CompanyId,
+            MaxAdmins = request.MaxAdmins ?? 2,
+            MaxEmployees = request.MaxEmployees ?? 10,
+            CreatedAt = DateTime.UtcNow
+        };
+        _dbContext.CompanyUserLimits.Add(limits);
+
         await _dbContext.SaveChangesAsync(ct);
 
         return new CompanyDto(
@@ -216,6 +227,99 @@ public class CompanyService : ICompanyService
             99.8,
             recentProvisioning,
             0);
+    }
+
+    public async Task<CompanyUserLimitsDto?> GetCompanyUserLimitsAsync(Guid companyId, CancellationToken ct = default)
+    {
+        var company = await _dbContext.Companies.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.CompanyId == companyId, ct);
+        if (company == null) return null;
+
+        var limits = await _dbContext.CompanyUserLimits.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.CompanyId == companyId, ct);
+        var activeAdmins = await _dbContext.CompanyUsers.IgnoreQueryFilters().CountAsync(cu => cu.CompanyId == companyId && cu.Role == CompanyRole.Admin && cu.IsActive, ct);
+        var activeEmployees = await _dbContext.CompanyUsers.IgnoreQueryFilters().CountAsync(cu => cu.CompanyId == companyId && cu.Role == CompanyRole.Employee && cu.IsActive, ct);
+
+        return new CompanyUserLimitsDto(
+            companyId,
+            limits?.MaxAdmins,
+            limits?.MaxEmployees,
+            activeAdmins,
+            activeEmployees);
+    }
+
+    public async Task<CompanyUserLimitsDto?> UpdateCompanyUserLimitsAsync(Guid companyId, UpdateCompanyUserLimitsRequest request, CancellationToken ct = default)
+    {
+        var company = await _dbContext.Companies.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.CompanyId == companyId, ct);
+        if (company == null) return null;
+
+        if (request.MaxAdmins.HasValue && request.MaxAdmins.Value < 1)
+        {
+            throw new InvalidOperationException("MaxAdmins must be at least 1.");
+        }
+
+        if (request.MaxEmployees.HasValue && request.MaxEmployees.Value < 0)
+        {
+            throw new InvalidOperationException("MaxEmployees cannot be negative.");
+        }
+
+        var activeAdmins = await _dbContext.CompanyUsers.IgnoreQueryFilters().CountAsync(cu => cu.CompanyId == companyId && cu.Role == CompanyRole.Admin && cu.IsActive, ct);
+        var activeEmployees = await _dbContext.CompanyUsers.IgnoreQueryFilters().CountAsync(cu => cu.CompanyId == companyId && cu.Role == CompanyRole.Employee && cu.IsActive, ct);
+
+        if (request.MaxAdmins.HasValue && request.MaxAdmins.Value < activeAdmins)
+        {
+            throw new InvalidOperationException($"Cannot reduce Admin limit to {request.MaxAdmins.Value}. The company currently has {activeAdmins} active admin(s). Deactivate {(activeAdmins - request.MaxAdmins.Value)} admin(s) first.");
+        }
+
+        if (request.MaxEmployees.HasValue && request.MaxEmployees.Value < activeEmployees)
+        {
+            throw new InvalidOperationException($"Cannot reduce Employee limit to {request.MaxEmployees.Value}. The company currently has {activeEmployees} active employee(s). Deactivate {(activeEmployees - request.MaxEmployees.Value)} employee(s) first.");
+        }
+
+        var limits = await _dbContext.CompanyUserLimits.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.CompanyId == companyId, ct);
+        if (limits == null)
+        {
+            limits = new CompanyUserLimits
+            {
+                LimitId = Guid.NewGuid(),
+                CompanyId = companyId,
+                MaxAdmins = request.MaxAdmins,
+                MaxEmployees = request.MaxEmployees,
+                CreatedAt = DateTime.UtcNow
+            };
+            _dbContext.CompanyUserLimits.Add(limits);
+        }
+        else
+        {
+            limits.MaxAdmins = request.MaxAdmins;
+            limits.MaxEmployees = request.MaxEmployees;
+            limits.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _dbContext.SaveChangesAsync(ct);
+
+        return new CompanyUserLimitsDto(
+            companyId,
+            limits.MaxAdmins,
+            limits.MaxEmployees,
+            activeAdmins,
+            activeEmployees);
+    }
+
+    public async Task<CompanyCapacityDto> GetCompanyCapacityAsync(Guid companyId, CancellationToken ct = default)
+    {
+        var limits = await _dbContext.CompanyUserLimits.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.CompanyId == companyId, ct);
+        var activeAdmins = await _dbContext.CompanyUsers.IgnoreQueryFilters().CountAsync(cu => cu.CompanyId == companyId && cu.Role == CompanyRole.Admin && cu.IsActive, ct);
+        var activeEmployees = await _dbContext.CompanyUsers.IgnoreQueryFilters().CountAsync(cu => cu.CompanyId == companyId && cu.Role == CompanyRole.Employee && cu.IsActive, ct);
+
+        var canAddAdmin = limits == null || !limits.MaxAdmins.HasValue || activeAdmins < limits.MaxAdmins.Value;
+        var canAddEmployee = limits == null || !limits.MaxEmployees.HasValue || activeEmployees < limits.MaxEmployees.Value;
+
+        return new CompanyCapacityDto(
+            activeAdmins,
+            limits?.MaxAdmins,
+            activeEmployees,
+            limits?.MaxEmployees,
+            canAddAdmin,
+            canAddEmployee);
     }
 }
 
