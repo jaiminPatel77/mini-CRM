@@ -1,7 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { DashboardSummaryDto, RecentActivityDto, RecentLeadDto } from '../models/dashboard.models';
+import {
+  DashboardSummaryDto,
+  EmployeePerformanceDto,
+  PlatformDashboardSummaryDto,
+  RecentActivityDto,
+  RecentLeadDto,
+} from '../models/dashboard.models';
 
 @Injectable({
   providedIn: 'root',
@@ -9,17 +15,30 @@ import { DashboardSummaryDto, RecentActivityDto, RecentLeadDto } from '../models
 export class DashboardService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = 'http://localhost:5000/api/v1/dashboard';
+  private readonly platformBaseUrl = 'http://localhost:5000/api/v1/platform';
 
-  getSummary(): Promise<DashboardSummaryDto> {
-    return firstValueFrom(this.http.get<DashboardSummaryDto>(`${this.baseUrl}/summary`));
+  getSummary(assignedOnly: boolean = false): Promise<DashboardSummaryDto> {
+    const url = assignedOnly ? `${this.baseUrl}/summary?assignedOnly=true` : `${this.baseUrl}/summary`;
+    return firstValueFrom(this.http.get<DashboardSummaryDto>(url));
   }
 
-  getRecentLeads(limit: number = 10): Promise<RecentLeadDto[]> {
-    return firstValueFrom(this.http.get<RecentLeadDto[]>(`${this.baseUrl}/recent-leads?limit=${limit}`));
+  getRecentLeads(limit: number = 10, assignedOnly: boolean = false): Promise<RecentLeadDto[]> {
+    const url = assignedOnly
+      ? `${this.baseUrl}/recent-leads?limit=${limit}&assignedOnly=true`
+      : `${this.baseUrl}/recent-leads?limit=${limit}`;
+    return firstValueFrom(this.http.get<RecentLeadDto[]>(url));
   }
 
   getRecentActivities(limit: number = 15): Promise<RecentActivityDto[]> {
     return firstValueFrom(this.http.get<RecentActivityDto[]>(`${this.baseUrl}/recent-activities?limit=${limit}`));
+  }
+
+  getEmployeePerformance(): Promise<EmployeePerformanceDto[]> {
+    return firstValueFrom(this.http.get<EmployeePerformanceDto[]>(`${this.baseUrl}/employee-performance`));
+  }
+
+  getPlatformSummary(): Promise<PlatformDashboardSummaryDto> {
+    return firstValueFrom(this.http.get<PlatformDashboardSummaryDto>(`${this.platformBaseUrl}/dashboard/summary`));
   }
 }
 

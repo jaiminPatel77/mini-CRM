@@ -38,3 +38,25 @@ export interface RecentActivityDto {
   createdAt: string;
 }
 
+export interface EmployeePerformanceDto {
+  userId: string;
+  fullName: string;
+  email: string;
+  role: string;
+  leadsCount: number;
+  convertedCount: number;
+  conversionRate: number;
+}
+
+export interface PlatformDashboardSummaryDto {
+  totalCompanies: number;
+  activeCompanies: number;
+  totalUsers: number;
+  totalLeadsAcrossPlatform: number;
+  activeWhatsAppAccounts: number;
+  syncHealthPercentage: number;
+  recentProvisioningCount: number;
+  systemAlertsCount: number;
+}
+
+
