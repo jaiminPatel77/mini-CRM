@@ -58,3 +58,4 @@
 | **T048** | Security / Webhook | WhatsApp Webhook | Anonymous POST | Submit valid webhook with duplicate message ID | Duplicate discarded; single lead/message recorded | Idempotency verified | **PASS** | `WhatsAppWebhookTests.cs` |
 | **T049** | Realtime | SignalR Sync | Connected client | Broadcast published from Platform Owner | `AnnouncementPublished` event received on client connection without refresh | Unread badge increments live | **PASS** | `CrmHubTests.cs` |
 | **T050** | Worst-Case / Resiliency | Network Recovery | Running client | Simulate temporary disconnect and reconnect | SignalR reconnects with exponential backoff; UI refetches fresh state | Status transitions `connected` → `reconnecting` → `connected` | **PASS** | `signalr.service.spec.ts` |
+

@@ -62,3 +62,4 @@
 ### Cryptographic Verification:
 - Validates the `X-Hub-Signature-256` header against the payload using HMAC-SHA256 with constant-time byte comparison (`CryptographicOperations.FixedTimeEquals`), eliminating timing attack vulnerabilities.
 - Idempotency is enforced by recording message IDs in `WhatsAppInbox`; duplicate incoming webhook payloads are safely acknowledged with HTTP 200 without creating duplicate leads.
+

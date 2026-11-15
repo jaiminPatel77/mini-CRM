@@ -56,3 +56,4 @@
 - Company Admin Dashboard & Notification Flyout: `C:\Users\TusharQA\.gemini\antigravity\brain\2d990feb-3c12-4eb3-93d2-43ded7909a20\.system_generated\steps\1128\media_0.png`
 - Seat Capacity Bar: `C:\Users\TusharQA\.gemini\antigravity\brain\2d990feb-3c12-4eb3-93d2-43ded7909a20\.system_generated\steps\1137\media_0.png`
 - Employee Dashboard: `C:\Users\TusharQA\.gemini\antigravity\brain\2d990feb-3c12-4eb3-93d2-43ded7909a20\.system_generated\steps\1152\media_0.png`
+

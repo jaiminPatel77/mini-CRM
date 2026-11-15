@@ -33,3 +33,4 @@
 | **REQ-NOT-02** | V13 | Real-Time Sync | SignalR hub broadcasts `AnnouncementPublished` event pushing notifications directly to open client sessions. | `CrmHub.cs`, `CrmNotificationService.cs`, `signalr.service.ts` | `/hubs/crm` | **VERIFIED** |
 | **REQ-EXP-01** | V5 §A1 | Excel Export | Export leads to formatted `.xlsx` spreadsheet with filters, sanitizing formula injection attempts. | `ExcelExportService.cs`, `LeadEndpoints.cs` | `POST /api/v1/leads/export` | **VERIFIED** |
 | **REQ-WA-01** | V5 §A1 | WhatsApp Webhooks | Ingest inbound messages, verify HMAC-SHA256 signature, deduplicate message IDs, and map to leads. | `WhatsAppWebhookService.cs`, `WhatsAppInboxProcessor.cs` | `POST /api/v1/whatsapp/webhook` | **VERIFIED** |
+

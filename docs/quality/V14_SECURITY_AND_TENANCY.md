@@ -47,3 +47,4 @@
 - `nodeIntegration: false` disallows direct system access from web scripts.
 - Preload IPC interface explicitly restricts invocations to known safe channels.
 - External web links automatically intercepted and delegated to the default OS browser.
+
