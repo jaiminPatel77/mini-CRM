@@ -11,6 +11,7 @@ import {
   LeadFilterParams,
   LeadSource,
   LeadStatus,
+  normalizeLeadStatus,
 } from '../../core/models/leads.models';
 import { AuthService } from '../../core/services/auth.service';
 import { ElectronBridgeService } from '../../core/services/electron-bridge.service';
@@ -790,8 +791,9 @@ export class LeadsComponent implements OnInit, OnDestroy {
     void this.loadLeads();
   }
 
-  getStatusConfig(status: LeadStatus) {
-    return LEAD_STATUS_CONFIG[status] ?? LEAD_STATUS_CONFIG[LeadStatus.New];
+  getStatusConfig(status: unknown) {
+    const normalized = normalizeLeadStatus(status);
+    return LEAD_STATUS_CONFIG[normalized] ?? LEAD_STATUS_CONFIG[LeadStatus.New];
   }
 
   selectLead(lead: LeadDto): void {

@@ -20,10 +20,24 @@ export interface CompanyDto {
   id?: string;
   companyId?: string;
   name: string;
+  companyName?: string;
+  companyCode?: string;
   isActive: boolean;
+  status?: string | number;
+  employeeCount?: number;
   createdAtUtc?: string;
+  createdAt?: string;
   adminEmail?: string;
   adminName?: string;
+}
+
+export interface PlatformCompanySummaryDto {
+  companyId: string;
+  companyName: string;
+  companyCode: string;
+  status: 'Active' | 'Suspended' | string | number;
+  employeeCount: number;
+  createdAt: string;
 }
 
 export interface EmployeeDto {

@@ -49,6 +49,33 @@ export const LEAD_STATUS_CONFIG: Record<
   },
 };
 
+export function normalizeLeadStatus(status: unknown): LeadStatus {
+  if (typeof status === 'string') {
+    const s = status.trim().toLowerCase();
+    if (s === 'new') return LeadStatus.New;
+    if (s === 'interested') return LeadStatus.Interested;
+    if (s === 'contacted') return LeadStatus.Contacted;
+    if (s === 'followup' || s === 'follow_up' || s === 'inreview' || s === 'in_review') return LeadStatus.FollowUp;
+    if (s === 'converted' || s === 'won') return LeadStatus.Converted;
+    if (s === 'notinterested' || s === 'not_interested' || s === 'lost') return LeadStatus.NotInterested;
+  }
+  const n = Number(status);
+  if (!isNaN(n) && n >= 1 && n <= 6) {
+    return n as LeadStatus;
+  }
+  return LeadStatus.New;
+}
+
+export function getLeadStatusLabel(status: unknown): string {
+  const normalized = normalizeLeadStatus(status);
+  return LEAD_STATUS_CONFIG[normalized]?.label ?? 'New';
+}
+
+export function getLeadStatusBadgeClass(status: unknown): string {
+  const normalized = normalizeLeadStatus(status);
+  return LEAD_STATUS_CONFIG[normalized]?.badgeClass ?? 'bg-sky-100 text-sky-700 border-sky-200';
+}
+
 export enum LeadSource {
   Manual = 1,
   WhatsApp = 2,
