@@ -1,0 +1,12 @@
+# Mini CRM — V11 Issue & Enhancement Register
+
+| Issue ID | Priority | Category | Description | Root Cause / Scope | Planned Remediation Phase |
+| :--- | :---: | :--- | :--- | :--- | :---: |
+| **ISSUE-01** | **P1** | Platform UX | Platform Owner cannot access `/dashboard` (gets 403 or error banner) because `DashboardEndpoints.cs` requires `RequireCompanyMember`. | Platform Owner has no `CompanyId`. Needs dedicated platform dashboard API (`GET /api/v1/platform/dashboard/summary`) and dedicated UI view. | Phase B / C |
+| **ISSUE-02** | **P1** | Employee UX | Employee currently sees company-wide admin dashboard instead of personalized `dashboard-employee.png`. | Single generic `DashboardComponent`. Needs role-differentiated dashboard components or conditional rendering for Employee. | Phase C |
+| **ISSUE-03** | **P1** | Admin UX | Company Admin dashboard layout does not match `dashboard-admin.png` (lacks 7-card status row, compact Kanban preview, employee performance widget, quick action buttons). | Existing dashboard is a basic 4-KPI + 6-stage vertical grid. Needs restructuring into visual hierarchy of `dashboard-admin.png`. | Phase C |
+| **ISSUE-04** | **P2** | Navigation / Shell | Application Shell header and sidebar do not match modern desktop reference images (lacks company selector pill, role pill, search bar with `Ctrl+K`, window frame header, modern icon system). | Current `shell.component.ts` uses plain text navigation and basic header. Needs update with design tokens and icons. | Phase C |
+| **ISSUE-05** | **P2** | Activity Timeline | Activity History in Lead drawer works, but there is no top-level `/activities` page as shown in sidebar of reference images. | Route `/activities` does not exist in `app.routes.ts`. Can add full-page company activity timeline view. | Phase D |
+| **ISSUE-06** | **P2** | Comments / Notes | Internal Comments in Lead drawer works, but there is no top-level `/comments` page as shown in sidebar of reference images. | Route `/comments` does not exist in `app.routes.ts`. Can add company internal notes/comments view. | Phase D |
+| **ISSUE-07** | **P3** | Out-of-Scope Mockup Features | Mockup images display features outside V1 scope: Tasks management (`My Tasks`, `Today's Follow-ups`), Goals/Performance progress bars, Multi-cloud SSO (Google/Entra), Support Ticket queue, Billing/Subscription plans. | These are UI mockup concepts not part of approved V5 V1 scope. They must be proposed separately or gracefully represented with grounded V1 data. | Proposed for V1.1 / Phase D |
+

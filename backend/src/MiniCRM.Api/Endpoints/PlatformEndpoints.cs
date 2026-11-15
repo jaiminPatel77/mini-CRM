@@ -59,6 +59,18 @@ public static class PlatformEndpoints
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound);
 
+        var dashboardGroup = endpoints.MapGroup("/api/v1/platform/dashboard")
+            .WithTags("Platform Dashboard")
+            .RequireAuthorization("RequirePlatformOwner");
+
+        dashboardGroup.MapGet("/summary", async (ICompanyService companyService, CancellationToken ct) =>
+        {
+            var summary = await companyService.GetPlatformSummaryAsync(ct);
+            return Results.Ok(summary);
+        })
+        .WithName("GetPlatformDashboardSummary")
+        .Produces<PlatformDashboardSummaryDto>(StatusCodes.Status200OK);
+
         return endpoints;
     }
 }

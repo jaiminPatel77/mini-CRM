@@ -10,5 +10,6 @@ public interface ICompanyService
     Task<bool> SetCompanyStatusAsync(Guid companyId, CompanyStatus status, CancellationToken ct = default);
     Task<CompanyProfileDto?> GetCompanyProfileAsync(Guid companyId, CancellationToken ct = default);
     Task<CompanyProfileDto?> UpdateCompanyProfileAsync(Guid companyId, UpdateCompanyProfileRequest request, CancellationToken ct = default);
+    Task<PlatformDashboardSummaryDto> GetPlatformSummaryAsync(CancellationToken ct = default);
 }
 

@@ -15,11 +15,17 @@ public class DashboardService : IDashboardService
         _db = db;
     }
 
-    public async Task<DashboardSummaryDto> GetSummaryAsync(CancellationToken ct = default)
+    public async Task<DashboardSummaryDto> GetSummaryAsync(bool assignedOnly = false, Guid? currentUserId = null, CancellationToken ct = default)
     {
-        var totalLeads = await _db.Leads.CountAsync(ct);
+        var leadsQuery = _db.Leads.AsQueryable();
+        if (assignedOnly && currentUserId.HasValue)
+        {
+            leadsQuery = leadsQuery.Where(l => l.AssignedToUserId == currentUserId.Value);
+        }
 
-        var statusCounts = await _db.Leads
+        var totalLeads = await leadsQuery.CountAsync(ct);
+
+        var statusCounts = await leadsQuery
             .GroupBy(l => l.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Status, x => x.Count, ct);
@@ -44,8 +50,8 @@ public class DashboardService : IDashboardService
         var todayStart = now.Date;
         var weekStart = todayStart.AddDays(-(int)now.DayOfWeek);
 
-        var leadsToday = await _db.Leads.CountAsync(l => l.CreatedAt >= todayStart, ct);
-        var leadsThisWeek = await _db.Leads.CountAsync(l => l.CreatedAt >= weekStart, ct);
+        var leadsToday = await leadsQuery.CountAsync(l => l.CreatedAt >= todayStart, ct);
+        var leadsThisWeek = await leadsQuery.CountAsync(l => l.CreatedAt >= weekStart, ct);
 
         return new DashboardSummaryDto(
             TotalLeads: totalLeads,
@@ -63,11 +69,15 @@ public class DashboardService : IDashboardService
         );
     }
 
-    public async Task<IReadOnlyList<RecentLeadDto>> GetRecentLeadsAsync(int limit = 10, CancellationToken ct = default)
+    public async Task<IReadOnlyList<RecentLeadDto>> GetRecentLeadsAsync(int limit = 10, bool assignedOnly = false, Guid? currentUserId = null, CancellationToken ct = default)
     {
-        var leads = await _db.Leads
-            .AsNoTracking()
-            .Include(l => l.AssignedToUser)
+        var query = _db.Leads.AsNoTracking().Include(l => l.AssignedToUser).AsQueryable();
+        if (assignedOnly && currentUserId.HasValue)
+        {
+            query = query.Where(l => l.AssignedToUserId == currentUserId.Value);
+        }
+
+        var leads = await query
             .OrderByDescending(l => l.CreatedAt)
             .Take(limit)
             .ToListAsync(ct);
@@ -105,6 +115,45 @@ public class DashboardService : IDashboardService
             NewValue: a.NewValue,
             CreatedAt: a.CreatedAt
         )).ToList();
+    }
+
+    public async Task<IReadOnlyList<EmployeePerformanceDto>> GetEmployeePerformanceAsync(CancellationToken ct = default)
+    {
+        var members = await _db.CompanyUsers
+            .Include(cu => cu.User)
+            .Where(cu => cu.IsActive)
+            .ToListAsync(ct);
+
+        var userIds = members.Select(m => m.UserId).ToList();
+
+        var leadStats = await _db.Leads
+            .Where(l => l.AssignedToUserId != null && userIds.Contains(l.AssignedToUserId.Value))
+            .GroupBy(l => l.AssignedToUserId!.Value)
+            .Select(g => new
+            {
+                UserId = g.Key,
+                Total = g.Count(),
+                Converted = g.Count(l => l.Status == LeadStatus.Converted)
+            })
+            .ToDictionaryAsync(x => x.UserId, ct);
+
+        return members.Select(m =>
+        {
+            var stats = leadStats.GetValueOrDefault(m.UserId);
+            var total = stats?.Total ?? 0;
+            var conv = stats?.Converted ?? 0;
+            var rate = total > 0 ? Math.Round((double)conv / total * 100, 1) : 0.0;
+
+            return new EmployeePerformanceDto(
+                m.UserId,
+                m.User?.FullName ?? "Unknown",
+                m.User?.Email ?? "",
+                m.Role.ToString(),
+                total,
+                conv,
+                rate
+            );
+        }).OrderByDescending(e => e.LeadsCount).ToList();
     }
 }
 

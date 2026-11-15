@@ -37,3 +37,14 @@ public record CompanyProfileDto(
 
 public record UpdateCompanyProfileRequest(string CompanyName);
 
+public record PlatformDashboardSummaryDto(
+    int TotalCompanies,
+    int ActiveCompanies,
+    int TotalUsers,
+    int TotalLeadsAcrossPlatform,
+    int ActiveWhatsAppAccounts,
+    double SyncHealthPercentage,
+    int RecentProvisioningCount,
+    int SystemAlertsCount);
+
+

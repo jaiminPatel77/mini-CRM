@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MiniCRM.Application.Common.Interfaces;
 
 namespace MiniCRM.Api.Endpoints;
@@ -12,20 +13,26 @@ public static class DashboardEndpoints
 
         // GET /api/v1/dashboard/summary
         group.MapGet("/summary", async (
+            bool? assignedOnly,
+            ClaimsPrincipal user,
             IDashboardService dashboardService,
             CancellationToken ct) =>
         {
-            var summary = await dashboardService.GetSummaryAsync(ct);
+            var userId = GetUserId(user);
+            var summary = await dashboardService.GetSummaryAsync(assignedOnly ?? false, userId, ct);
             return Results.Ok(summary);
         });
 
         // GET /api/v1/dashboard/recent-leads
         group.MapGet("/recent-leads", async (
             int? limit,
+            bool? assignedOnly,
+            ClaimsPrincipal user,
             IDashboardService dashboardService,
             CancellationToken ct) =>
         {
-            var leads = await dashboardService.GetRecentLeadsAsync(limit ?? 10, ct);
+            var userId = GetUserId(user);
+            var leads = await dashboardService.GetRecentLeadsAsync(limit ?? 10, assignedOnly ?? false, userId, ct);
             return Results.Ok(leads);
         });
 
@@ -39,7 +46,22 @@ public static class DashboardEndpoints
             return Results.Ok(activities);
         });
 
+        // GET /api/v1/dashboard/employee-performance
+        group.MapGet("/employee-performance", async (
+            IDashboardService dashboardService,
+            CancellationToken ct) =>
+        {
+            var performance = await dashboardService.GetEmployeePerformanceAsync(ct);
+            return Results.Ok(performance);
+        });
+
         return app;
+    }
+
+    private static Guid? GetUserId(ClaimsPrincipal principal)
+    {
+        var val = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
+        return Guid.TryParse(val, out var id) ? id : null;
     }
 }
 

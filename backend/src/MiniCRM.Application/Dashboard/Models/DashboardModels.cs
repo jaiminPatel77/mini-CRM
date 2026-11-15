@@ -40,3 +40,13 @@ public record RecentActivityDto(
     DateTime CreatedAt
 );
 
+public record EmployeePerformanceDto(
+    Guid UserId,
+    string FullName,
+    string Email,
+    string Role,
+    int LeadsCount,
+    int ConvertedCount,
+    double ConversionRate
+);
+

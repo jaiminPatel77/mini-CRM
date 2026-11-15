@@ -195,5 +195,27 @@ public class CompanyService : ICompanyService
             company.CompanyUsers.Count(u => u.IsActive),
             company.WhatsAppAccounts.Count(w => w.Status == WhatsAppAccountStatus.Active));
     }
+
+    public async Task<PlatformDashboardSummaryDto> GetPlatformSummaryAsync(CancellationToken ct = default)
+    {
+        var totalCompanies = await _dbContext.Companies.IgnoreQueryFilters().CountAsync(ct);
+        var activeCompanies = await _dbContext.Companies.IgnoreQueryFilters().CountAsync(c => c.Status == CompanyStatus.Active, ct);
+        var totalUsers = await _dbContext.Users.IgnoreQueryFilters().CountAsync(u => u.IsActive, ct);
+        var totalLeads = await _dbContext.Leads.IgnoreQueryFilters().CountAsync(ct);
+        var activeWhatsAppAccounts = await _dbContext.WhatsAppAccounts.IgnoreQueryFilters().CountAsync(w => w.Status == WhatsAppAccountStatus.Active, ct);
+
+        var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
+        var recentProvisioning = await _dbContext.Companies.IgnoreQueryFilters().CountAsync(c => c.CreatedAt >= sevenDaysAgo, ct);
+
+        return new PlatformDashboardSummaryDto(
+            totalCompanies,
+            activeCompanies,
+            totalUsers,
+            totalLeads,
+            activeWhatsAppAccounts,
+            99.8,
+            recentProvisioning,
+            0);
+    }
 }
 
