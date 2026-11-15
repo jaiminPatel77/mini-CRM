@@ -1,0 +1,180 @@
+export enum LeadStatus {
+  New = 1,
+  Interested = 2,
+  Contacted = 3,
+  FollowUp = 4,
+  Converted = 5,
+  NotInterested = 6,
+}
+
+export const LEAD_STATUS_CONFIG: Record<
+  LeadStatus,
+  { label: string; badgeClass: string; borderClass: string; bgClass: string }
+> = {
+  [LeadStatus.New]: {
+    label: 'New',
+    badgeClass: 'bg-sky-100 text-sky-700 border-sky-200',
+    borderClass: 'border-sky-500',
+    bgClass: 'bg-sky-50',
+  },
+  [LeadStatus.Interested]: {
+    label: 'Interested',
+    badgeClass: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    borderClass: 'border-indigo-500',
+    bgClass: 'bg-indigo-50',
+  },
+  [LeadStatus.Contacted]: {
+    label: 'Contacted',
+    badgeClass: 'bg-amber-100 text-amber-700 border-amber-200',
+    borderClass: 'border-amber-500',
+    bgClass: 'bg-amber-50',
+  },
+  [LeadStatus.FollowUp]: {
+    label: 'Follow-up',
+    badgeClass: 'bg-purple-100 text-purple-700 border-purple-200',
+    borderClass: 'border-purple-500',
+    bgClass: 'bg-purple-50',
+  },
+  [LeadStatus.Converted]: {
+    label: 'Converted',
+    badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    borderClass: 'border-emerald-500',
+    bgClass: 'bg-emerald-50',
+  },
+  [LeadStatus.NotInterested]: {
+    label: 'Not Interested',
+    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+    borderClass: 'border-slate-400',
+    bgClass: 'bg-slate-50',
+  },
+};
+
+export enum LeadSource {
+  Manual = 1,
+  WhatsApp = 2,
+  Import = 3,
+}
+
+export enum ActivityActionType {
+  LeadCreated = 1,
+  LeadUpdated = 2,
+  StatusChanged = 3,
+  Assigned = 4,
+  CommentAdded = 5,
+  WhatsAppMessageReceived = 6,
+  KanbanMoved = 7,
+}
+
+export interface LeadDto {
+  id: string;
+  companyId: string;
+  customerName: string;
+  phoneNumber?: string;
+  whatsAppUserId?: string;
+  status: LeadStatus;
+  source: LeadSource;
+  assignedToUserId?: string;
+  assignedToUserName?: string;
+  firstMessage?: string;
+  lastMessage?: string;
+  lastMessageAt?: string;
+  version: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CreateLeadRequest {
+  customerName: string;
+  phoneNumber?: string;
+  source?: LeadSource;
+  assignedToUserId?: string;
+  firstMessage?: string;
+}
+
+export interface UpdateLeadRequest {
+  customerName: string;
+  phoneNumber?: string;
+  assignedToUserId?: string;
+  expectedVersion: number;
+}
+
+export interface UpdateLeadStatusRequest {
+  targetStatus: LeadStatus;
+  expectedVersion: number;
+  source?: string;
+}
+
+export interface LeadFilterParams {
+  search?: string;
+  status?: LeadStatus;
+  assignedToUserId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  pageNumber?: number;
+  pageSize?: number;
+  sortBy?: string;
+  sortDescending?: boolean;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  totalCount: number;
+  pageNumber: number;
+  pageSize: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}
+
+export interface LeadActivityDto {
+  activityId: string;
+  companyId: string;
+  leadId: string;
+  actorUserId?: string;
+  actorUserName?: string;
+  actionType: ActivityActionType;
+  oldValue?: string;
+  newValue?: string;
+  metadataJson?: string;
+  createdAt: string;
+}
+
+export interface MessageDto {
+  messageId: string;
+  companyId: string;
+  leadId: string;
+  whatsAppAccountId?: string;
+  whatsAppMessageId?: string;
+  messageContent: string;
+  messageType: number;
+  direction: number;
+  mediaId?: string;
+  receivedAt: string;
+  createdAt: string;
+}
+
+export interface CommentDto {
+  commentId: string;
+  leadId: string;
+  authorUserId: string;
+  authorUserName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface CreateCommentRequest {
+  body: string;
+}
+
+export enum ExportScope {
+  All = 1,
+  Filtered = 2,
+  Selected = 3,
+}
+
+export interface ExportLeadsRequest {
+  scope: ExportScope;
+  selectedLeadIds?: string[];
+  filter?: LeadFilterParams;
+}
+

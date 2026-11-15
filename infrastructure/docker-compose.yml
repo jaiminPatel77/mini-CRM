@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: minicrm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: minicrm_db
+      POSTGRES_USER: minicrm_user
+      POSTGRES_PASSWORD: minicrm_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U minicrm_user -d minicrm_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ..
+      dockerfile: infrastructure/Dockerfile.api
+    container_name: minicrm-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      DatabaseProvider: PostgreSql
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=minicrm_db;Username=minicrm_user;Password=minicrm_password
+      Jwt__Issuer: MiniCRM
+      Jwt__Audience: MiniCRM
+      Jwt__SigningKey: MiniCrmSuperSecretKey2026EnterpriseLtsSecurityTokenMiniCrm!
+    ports:
+      - "5000:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

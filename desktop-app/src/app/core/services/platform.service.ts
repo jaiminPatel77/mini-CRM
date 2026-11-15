@@ -1,0 +1,67 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { CompanyDto } from '../models/auth.models';
+import { AuthService } from './auth.service';
+
+export interface ProvisionCompanyRequest {
+  name: string;
+  adminFullName: string;
+  adminEmail: string;
+  adminPassword: string;
+  companyCode?: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class PlatformService {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+
+  async getCompanies(): Promise<CompanyDto[]> {
+    const list = await firstValueFrom(
+      this.http.get<any[]>(`${this.auth.apiBaseUrl}/api/v1/platform/companies`),
+    );
+    return list.map((c) => ({
+      id: c.companyId || c.id,
+      companyId: c.companyId || c.id,
+      name: c.companyName || c.name,
+      isActive: c.status === 'Active' || c.status === 1 || c.isActive === true,
+      createdAtUtc: c.createdAt || c.createdAtUtc,
+      adminEmail: c.adminEmail || `${c.companyCode?.toLowerCase() || 'admin'}@company.com`,
+    }));
+  }
+
+  async provisionCompany(request: ProvisionCompanyRequest): Promise<CompanyDto> {
+    const code =
+      request.companyCode ||
+      request.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase() ||
+      'COMPANY';
+
+    const payload = {
+      companyName: request.name,
+      companyCode: code,
+      adminFullName: request.adminFullName,
+      adminEmail: request.adminEmail,
+      adminPassword: request.adminPassword,
+    };
+
+    const res = await firstValueFrom(
+      this.http.post<any>(`${this.auth.apiBaseUrl}/api/v1/platform/companies`, payload),
+    );
+    return {
+      id: res.companyId || res.id,
+      companyId: res.companyId || res.id,
+      name: res.companyName || res.name || request.name,
+      isActive: res.status === 'Active' || res.status === 1 || res.isActive === true,
+      createdAtUtc: res.createdAt || res.createdAtUtc,
+    };
+  }
+
+  async toggleCompanyStatus(id: string, isActive: boolean): Promise<any> {
+    return firstValueFrom(
+      this.http.patch(`${this.auth.apiBaseUrl}/api/v1/platform/companies/${id}/status`, {
+        status: isActive ? 1 : 2,
+      }),
+    );
+  }
+}

@@ -1,0 +1,20 @@
+appId: com.minicrm.desktop
+productName: Mini CRM
+artifactName: "${productName}-Setup-${version}.${ext}"
+directories:
+  output: release
+files:
+  - dist/desktop-app/browser/**/*
+  - dist-electron/**/*
+  - package.json
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: "Mini CRM"
+  runAfterFinish: true

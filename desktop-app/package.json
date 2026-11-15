@@ -1,0 +1,51 @@
+{
+  "name": "mini-crm",
+  "productName": "Mini CRM",
+  "version": "0.1.0",
+  "description": "Multi-tenant Windows desktop CRM application with real-time Kanban and WhatsApp integration",
+  "author": "Mini CRM Team",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build:angular": "ng build",
+    "build:electron": "tsc -p electron/tsconfig.electron.json",
+    "build": "npm run build:angular && npm run build:electron",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test",
+    "dev": "concurrently -k -r -s first \"ng serve --port 4200\" \"wait-on tcp:4200 && cross-env ELECTRON_RUN_AS_NODE= MINI_CRM_DEV=1 electron .\"",
+    "start:electron": "cross-env ELECTRON_RUN_AS_NODE= MINI_CRM_DEV=0 electron .",
+    "pack:exe": "npm run build && electron-builder --win"
+  },
+  "private": true,
+  "packageManager": "npm@11.20.0",
+  "dependencies": {
+    "@angular/cdk": "^22.2.7",
+    "@angular/common": "^22.2.0",
+    "@angular/compiler": "^22.2.0",
+    "@angular/core": "^22.2.0",
+    "@angular/forms": "^22.2.0",
+    "@angular/platform-browser": "^22.2.0",
+    "@angular/router": "^22.2.0",
+    "@microsoft/signalr": "^11.0.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "postcss": "^8.5.32",
+    "rxjs": "~7.8.0",
+    "tailwindcss": "^4.3.5",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.2.6",
+    "@angular/cli": "^22.2.6",
+    "@angular/compiler-cli": "^22.2.0",
+    "concurrently": "^10.0.7",
+    "cross-env": "^10.1.0",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
+    "jsdom": "^30.0.0",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.0",
+    "wait-on": "^9.5.1"
+  }
+}

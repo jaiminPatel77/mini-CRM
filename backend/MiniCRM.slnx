@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MiniCRM.Api/MiniCRM.Api.csproj" />
+    <Project Path="src/MiniCRM.Application/MiniCRM.Application.csproj" />
+    <Project Path="src/MiniCRM.Domain/MiniCRM.Domain.csproj" />
+    <Project Path="src/MiniCRM.Infrastructure/MiniCRM.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MiniCRM.IntegrationTests/MiniCRM.IntegrationTests.csproj" />
+    <Project Path="tests/MiniCRM.UnitTests/MiniCRM.UnitTests.csproj" />
+  </Folder>
+</Solution>

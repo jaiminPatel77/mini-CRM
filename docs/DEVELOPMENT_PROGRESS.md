@@ -1,0 +1,585 @@
+# Mini CRM — Development Progress
+
+## Phase 0 — Architecture & Feasibility Planning
+- **Status:** Completed & Approved
+- **Key Decisions:**
+  - Single PostgreSQL 18 database with shared schema (`CompanyId` isolation + composite `(CompanyId, LeadId)` FKs). PostgreSQL RLS deferred for V1.
+  - Angular 22 + Tailwind CSS v4 (`.css` entry point) + Angular CDK 22 + Electron 45.2.x (`contextIsolation: true`, `sandbox: true`, `app://` custom protocol, `safeStorage` in main process).
+  - ASP.NET Core 10 LTS modular monolith (`Domain`, `Application`, `Infrastructure`, `Api`).
+  - Meta WhatsApp Cloud API POC recorded as a non-blocking gate before Phase 8.
+
+---
+
+## Phase 1 — Secure Angular + Electron Foundation
+- **Status:** Completed & Tested (Approved)
+- **Delivered Items:**
+  - Angular 22 standalone application with strict TypeScript (`strict: true`, `strictTemplates: true`), zoneless/signals change detection compatibility, and lazy-loaded routes.
+  - Tailwind CSS v4 integration via PostCSS (`@tailwindcss/postcss`, `.postcssrc.json`, `@import "tailwindcss";` in `src/styles.css`).
+  - Angular CDK 22 installed (`@angular/cdk@^22.2.7`).
+  - Electron 45.2.3 desktop shell with:
+    - Secure `app://minicrm` custom protocol handler for serving built production assets with directory traversal protection.
+    - Strict `Content-Security-Policy` header on all responses (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; ...`).
+    - Electron security hardening: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, `webSecurity: true`, `setWindowOpenHandler` denies popups, `will-navigate` enforces allowed origin.
+    - Single-instance application lock (`app.requestSingleInstanceLock()`).
+    - Context bridge IPC in `preload.ts` (`window.miniCrm.getAppVersion()`, `window.miniCrm.platform`).
+  - CRM App Shell (`ShellComponent`) featuring:
+    - Left sidebar with workspace routes: `Dashboard` (`/dashboard`), `Leads` (`/leads`), `Kanban Board` (`/kanban`).
+    - Admin section: `Employees` (`/employees`), `Company Settings` (`/settings/company`), `WhatsApp Settings` (`/settings/whatsapp`).
+    - Platform section: `Platform Management` (`/platform`).
+    - Clean top header status bar and runtime footer reporting Electron/Browser shell status and version.
+    - Honest placeholder component (`PlaceholderPageComponent`) indicating upcoming backend phases without fake data or stub buttons.
+  - `electron-builder.yml` configured for Windows NSIS `.exe` installer packaging.
+- **Verification Commands & Results:**
+  - `npm run build:angular` (Angular 22 production build): Passed with 0 errors (`Initial total: 236.82 kB`, lazy route chunks created).
+  - `npm run build:electron` (Electron TypeScript compilation): Passed with 0 errors (`dist-electron/main.js`, `dist-electron/preload.js` generated).
+  - `npm run test -- --watch=false` (Unit tests): 2 test files, 3 tests passed (`App` creation, `ShellComponent` navigation links & route transitions).
+  - `npm run build` (Combined production build): Passed cleanly in ~15s.
+  - Windows Electron lifecycle smoke test (`app://minicrm` registration, window creation, `ready-to-show` event, clean exit): Exit code `0`, confirmed via `app.once('ready-to-show')`.
+
+---
+
+## Phase 2 — ASP.NET Core 10 + Local PostgreSQL 18 Foundation
+- **Status:** Completed & Tested (Approved)
+- **Delivered Items:**
+  - **4-Layer Modular Monolith Solution:** `backend/MiniCRM.slnx` with .NET 10 LTS:
+    - `MiniCRM.Domain`: Zero infrastructure dependencies, `BaseEntity` with UTC timestamps.
+    - `MiniCRM.Application`: Contracts, DTOs (`AppVersionResponse`).
+    - `MiniCRM.Infrastructure`: EF Core 10 with Npgsql provider (`Npgsql.EntityFrameworkCore.PostgreSQL 10.0.3`), `MiniCrmDbContext`, health checks registration (`Microsoft.Extensions.Diagnostics.HealthChecks 10.0.*`).
+    - `MiniCRM.Api`: ASP.NET Core 10 Web API host with:
+      - Serilog structured logging to Console.
+      - Global `ProblemDetails` exception handling.
+      - Desktop CORS policy allowing `app://minicrm` and `http://localhost:4200` with credentials.
+      - Health checks at `/health` and `/health/live`.
+      - System version endpoint at `/api/v1/version` returning `{ apiVersion, minClientVersion, serverTimeUtc, environment }`.
+      - Native OpenAPI mapped at `/openapi/v1.json`.
+  - **Automated Tests:**
+    - `MiniCRM.UnitTests`: 2 unit tests verifying `AppVersionResponse` properties and `BaseEntity` UTC defaults.
+    - `MiniCRM.IntegrationTests`: 3 integration tests verifying `/health/live` (200 OK), `/api/v1/version` (valid JSON payload & schema), and Desktop CORS origin response (`app://minicrm`).
+  - **Container Infrastructure:**
+    - `infrastructure/docker-compose.yml`: PostgreSQL 18 (`postgres:18-alpine`) with health check, persistent volume, and credentials (`minicrm_user`/`minicrm_db`).
+    - `infrastructure/Dockerfile.api`: Multi-stage Alpine container build for production deployment.
+  - **Angular Desktop Connectivity:**
+    - `ApiHealthService` in `desktop-app/src/app/core/services/api-health.service.ts` probing `/api/v1/version`.
+    - `ShellComponent` updated with live connection indicator in the header bar.
+    - Angular unit tests updated with `ApiHealthService` mock verification (all 4 tests passing).
+- **Verification Commands & Results:**
+  - `dotnet test backend\MiniCRM.slnx`: 2 test projects, 5 tests passed with 0 errors (Unit tests: 2 passed; Integration tests: 3 passed).
+  - `npm run test -- --watch=false` in `desktop-app`: 2 test files, 4 tests passed.
+  - `npm run build` in `desktop-app`: Full Angular production bundle + Electron TypeScript compilation succeeded.
+
+---
+
+## Phase 3 — Multi-Tenant Database Foundation
+- **Status:** Completed & Tested (Approval Gate for Phase 4)
+- **Delivered Items:**
+  - **Core Multi-Tenant Entities & Enums (`MiniCRM.Domain`):**
+    - `Company`: `CompanyId` (UUID PK), `CompanyName`, `CompanyCode` (unique), `Status` (`CompanyStatus.Active`/`Suspended`), UTC timestamps.
+    - `User`: `UserId` (UUID PK), `FullName`, `Email` (unique), `IsActive`, UTC timestamps.
+    - `CompanyUser`: `CompanyUserId` (UUID PK), `CompanyId` (FK), `UserId` (FK), `Role` (`CompanyRole.Admin`/`Employee`), `IsActive`, `JoinedAt`, UTC timestamps.
+    - `ITenantEntity` interface for tenant-owned entities.
+  - **Tenant Context Abstraction (`MiniCRM.Application`):**
+    - `ITenantContext`: `CurrentCompanyId`, `HasTenant`, `SetTenant(Guid)`, `ClearTenant()`.
+  - **Scoped Tenant Infrastructure (`MiniCRM.Infrastructure`):**
+    - `TenantContext`: Scoped service implementation.
+    - EF Core configurations: `CompanyConfiguration`, `UserConfiguration`, `CompanyUserConfiguration`.
+    - `MiniCrmDbContext`:
+      - Dynamic, parameterized global query filter: `e => !HasTenant || e.CompanyId == CurrentTenantCompanyId`.
+      - Write-side interceptor in `SaveChangesAsync` enforcing that added/modified `ITenantEntity` instances match the active tenant, preventing cross-tenant write injections.
+      - Automatic UTC timestamp management for `CreatedAt` and `UpdatedAt`.
+  - **EF Core Migrations:**
+    - Generated `20261114054802_InitialCreate` with proper UUID types, foreign keys (cascade delete), and unique composite indexes (`IX_CompanyUsers_CompanyId_UserId`, `IX_Companies_CompanyCode`, `IX_Users_Email`).
+  - **Formal Architecture & Design Documentation:**
+    - `docs/DECISIONS.md`: ADR 001 evaluating PostgreSQL RLS vs. Application-Enforced Isolation and documenting the decision to defer RLS for V1.
+    - `docs/DATABASE.md`: Complete database schema specification, Mermaid ER diagram, and child-table composite foreign key architecture `(CompanyId, LeadId)`.
+  - **Automated Multi-Tenant Isolation Test Suite (`MiniCRM.UnitTests`):**
+    - 7 comprehensive tenant isolation tests verifying:
+      - Company A active only returns Company A records.
+      - Company B active only returns Company B records.
+      - No tenant active (administrative context) returns all records.
+      - `IgnoreQueryFilters()` allows privileged bypass.
+      - `CompanyId` auto-assignment when `Guid.Empty`.
+      - Cross-tenant insert attempt is rejected with `InvalidOperationException`.
+      - Cross-tenant update attempt is rejected with `InvalidOperationException`.
+- **Verification Commands & Results:**
+  - `dotnet test backend\MiniCRM.slnx`: All 12 tests passed across `MiniCRM.UnitTests` (9 passed) and `MiniCRM.IntegrationTests` (3 passed).
+  - `npm run test -- --watch=false` in `desktop-app`: All 4 tests passed.
+  - `npm run build` in `desktop-app`: Verified clean compilation.
+
+
+---
+
+## Phase 4 — Authentication, Company Admin, Employees
+- **Status:** Completed & Tested (Awaiting Approval Gate for Phase 5)
+- **Delivered Items:**
+  - **Identity, Security & Refresh Token Models (`MiniCRM.Domain`):**
+    - Updated `User`: added `PasswordHash`, `IsPlatformOwner`, navigation to `RefreshTokens`.
+    - Created `RefreshToken` entity: `Id` (UUID PK), `UserId` (FK), `TokenHash` (SHA-256 string), `FamilyId` (UUID for rotation tracking), `ExpiresAtUtc`, `IsRevoked`, `RevokedAtUtc`, `ReplacedByTokenHash`, `CreatedAtUtc`.
+  - **DTOs & Contracts (`MiniCRM.Application`):**
+    - Auth models: `LoginRequest`, `AuthResponse`, `TokenRefreshRequest`, `RevokeTokenRequest`, `CurrentUserProfile`.
+    - Company models: `CompanyDto`, `ProvisionCompanyRequest`, `UpdateCompanyStatusRequest`.
+    - Employee models: `EmployeeDto`, `CreateEmployeeRequest`, `UpdateEmployeeStatusRequest`.
+    - Service interfaces: `IPasswordHasherService`, `IJwtTokenService`, `IRefreshTokenService`, `IAuthService`, `ICompanyService`, `IEmployeeService`.
+  - **Security & Domain Services (`MiniCRM.Infrastructure`):**
+    - `PasswordHasherService`: ASP.NET Core `PasswordHasher<User>` cryptographic hashing (PBKDF2 with HMAC-SHA512).
+    - `JwtTokenService`: Signs ~15 min access tokens using HMAC-SHA256 with claims (`sub`, `email`, `name`, `role`, `company_id`).
+    - `RefreshTokenService`: 64-byte CSPRNG token generation, SHA-256 storage hashing, ~14-day expiry, single-use token rotation, and reuse detection that revokes all tokens in the compromised family.
+    - `AuthService`: Orchestrates login, token rotation refresh, and token revocation logout.
+    - `CompanyService`: Platform Owner company provisioning (creates company, admin user, and `CompanyUser` in a single transaction) and company active/suspended status toggling (revoking active user refresh tokens upon suspension).
+    - `EmployeeService`: Tenant-scoped employee creation with `CompanyUser` mapping and status toggling.
+    - `DataSeeder`: Automatically seeds default Platform Owner (`platform.owner@minicrm.local` / `Platform@Admin123!`) on startup.
+    - Migration: `20261114061843_AddIdentityAndRefreshTokens`.
+  - **API Endpoints & Middleware (`MiniCRM.Api`):**
+    - `AuthEndpoints`: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
+    - `PlatformEndpoints`: `GET /api/v1/platform/companies`, `POST /api/v1/platform/companies`, `PATCH /api/v1/platform/companies/{id}/status` (guarded by `RequirePlatformOwner` policy).
+    - `CompanyEndpoints`: `GET /api/v1/company/employees`, `POST /api/v1/company/employees`, `PATCH /api/v1/company/employees/{id}/status` (guarded by `RequireCompanyAdmin` policy).
+    - `TenantResolutionMiddleware`: Automatically extracts tenant `company_id` from JWT claims and `X-Company-Id` header into scoped `ITenantContext`.
+  - **Electron OS Secure Storage Bridge (`desktop-app/electron`):**
+    - Implemented IPC handlers: `auth:save-session`, `auth:load-session`, `auth:clear-session` using `safeStorage` (DPAPI on Windows) writing to `userData/session.enc`.
+    - Strict Rule A6 trust boundary: Refresh token is encrypted via OS credential store and NEVER stored in Angular `localStorage` or `sessionStorage`. Renderer holds only short-lived access token in memory.
+  - **Angular Frontend Architecture (`desktop-app/src/app`):**
+    - `AuthService`: In-memory access token signal, current user signal, safeStorage bridge delegation, silent refresh, and logout.
+    - `authInterceptor`: Automatically attaches `Authorization: Bearer <token>` and `X-Company-Id: <companyId>`, intercepting 401s for silent token refresh.
+    - Route guards: `authGuard`, `loginGuard`, `roleGuard(['PlatformOwner'])`, `roleGuard(['CompanyAdmin'])`.
+    - `LoginComponent`: Responsive, modern login interface with credentials hint and role-aware navigation.
+    - `ShellComponent`: Role-filtered navigation (Platform Console for Platform Owner; CRM Workspace for tenant users; Employee Management for Company Admin) and header user status display with Sign Out action.
+    - `PlatformCompaniesComponent`: Company provisioning and active/suspension management view for Platform Owner (`/platform`).
+    - `EmployeesComponent`: Employee invitation, role selection, and status management view for Company Admin (`/employees`).
+  - **Automated Tests:**
+    - `MiniCRM.UnitTests` (18 passed):
+      - 7 Multi-tenant isolation tests.
+      - 2 Version / entity tests.
+      - 2 JWT token service tests.
+      - 3 Password hasher service tests.
+      - 4 Refresh token service tests (generation, expiry, reuse detection family revocation, deactivated user rejection).
+    - `MiniCRM.IntegrationTests` (6 passed):
+      - 3 API infrastructure & CORS tests.
+      - 3 Full authentication & tenant management integration tests: Platform Owner login, company provisioning, admin login, employee creation, token rotation, reuse revocation, and invalid credentials rejection.
+    - Angular Unit Tests (8 passed):
+      - `App` creation test.
+      - `AuthService` login & logout session delegation tests.
+      - `LoginComponent` form rendering & authentication navigation tests.
+      - `ShellComponent` role-based navigation & API online status tests.
+    - Electron lifecycle smoke test: Exit code `0` with `ready-to-show` and clean shutdown.
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All 24 tests passed (18 unit + 6 integration).
+  - `npm run test -- --watch=false` in `desktop-app`: All 8 tests passed across 4 test files.
+  - `npm run build` in `desktop-app`: Clean Angular production bundle + Electron TypeScript build.
+  - `.\desktop-app\node_modules\electron\dist\electron.exe desktop-app` with `MINI_CRM_SMOKE_TEST=1`: Verified clean launch and exit code `0`.
+
+
+---
+
+## Phase 5 — Leads, Statuses, Messages and Activity Foundation
+- **Status:** Completed & Approved
+- **Delivered Items:**
+  - **Domain Entities & Enums (`MiniCRM.Domain`):**
+    - `Lead`: `LeadId` (UUID PK), `CompanyId` (UUID FK), `WhatsAppAccountId` (nullable), `CustomerName` (required), `PhoneNumber` (normalized, unique per company when non-null), `WhatsAppUserId` (nullable), `Status` (`LeadStatus`), `Source` (`LeadSource`), `AssignedToUserId` (nullable FK to `Users`), `FirstMessage`, `LastMessage`, `LastMessageAt`, `Version` (managed concurrency token), UTC timestamps.
+    - `Message`: `MessageId` (UUID PK), `CompanyId`, `LeadId`, composite FK `(CompanyId, LeadId)` to `Leads(CompanyId, LeadId)`, `WhatsAppAccountId`, `WhatsAppMessageId` (unique per company when non-null), `MessageContent`, `MessageType`, `Direction` (`Inbound`/`Outbound`), `MediaId`, `ReceivedAt`, UTC timestamps.
+    - `LeadActivity`: `ActivityId` (UUID PK), `CompanyId`, `LeadId`, composite FK `(CompanyId, LeadId)` to `Leads`, `ActorUserId` (nullable FK to `Users`), `ActionType` (`LeadCreated`, `LeadUpdated`, `StatusChanged`, `Assigned`, `CommentAdded`, `WhatsAppMessageReceived`, `KanbanMoved`), `OldValue`, `NewValue`, `MetadataJson`, UTC timestamps.
+    - Enums: `LeadStatus` (`New`, `Interested`, `Contacted`, `FollowUp`, `Converted`, `NotInterested`), `LeadSource`, `ActivityActionType`, `MessageDirection`, `MessageType`.
+  - **Database Foundation & Schema (`MiniCRM.Infrastructure`):**
+    - EF Core configurations: `LeadConfiguration`, `MessageConfiguration`, `LeadActivityConfiguration`.
+    - Referenced unique alternate key on `Leads`: `(CompanyId, LeadId)`.
+    - Composite foreign keys on `Messages` and `LeadActivities` referencing `Leads(CompanyId, LeadId)`.
+    - Partial unique filtered index: `(CompanyId, PhoneNumber) WHERE PhoneNumber IS NOT NULL`.
+    - Concurrency check token on `Lead.Version`.
+    - Scoped multi-tenant global query filters on `Leads`, `Messages`, and `LeadActivities`.
+    - EF Core migration: `AddLeadsMessagesAndActivities`.
+  - **Contracts & Services (`MiniCRM.Application` & `MiniCRM.Infrastructure`):**
+    - `ILeadService` / `LeadService`:
+      - `GetLeadsAsync`: Server-side pagination, search by name/phone, filtering by status, assigned user, date range, and sorting.
+      - `CreateLeadAsync`: Validates customer name, checks tenant phone uniqueness, verifies active company membership for assigned user, sets status `New`, and logs attributed `LeadCreated` and `Assigned` activities.
+      - `UpdateLeadAsync`: Optimistic concurrency token check, updates name, phone, and assignment, increments version, and logs `LeadUpdated` or `Assigned` activities.
+      - `UpdateLeadStatusAsync`: Single source of truth status modification, validates expected version, increments version, and records single canonical `StatusChanged` or `KanbanMoved` activity.
+    - `ILeadActivityService` / `LeadActivityService`: Attributed, chronological, company-scoped audit logging and newest-first feed retrieval.
+    - `IMessageService` / `MessageService`: Lead conversation history retrieval.
+    - `ConcurrencyConflictException`: HTTP 409 Conflict with expected vs current version diagnostics.
+  - **API Endpoints (`MiniCRM.Api`):**
+    - `GET /api/v1/leads`: Paginated, filtered, and sorted lead list.
+    - `POST /api/v1/leads`: Manual lead creation.
+    - `GET /api/v1/leads/{id}`: Detailed lead retrieval.
+    - `PATCH /api/v1/leads/{id}`: Concurrency-checked lead detail editing.
+    - `PATCH /api/v1/leads/{id}/status`: Single-source-of-truth status update with optimistic conflict handling (HTTP 409).
+    - `GET /api/v1/leads/{id}/activities`: Attributed activity history feed.
+    - `GET /api/v1/leads/{id}/messages`: Lead messages.
+    - All endpoints secured with `RequireCompanyMember` authorization policy and scoped tenant resolution.
+  - **Angular Frontend Architecture (`desktop-app/src/app`):**
+    - `leads.models.ts`: TypeScript contracts, `LeadStatus` enum with color badges matching the 6 statuses, activity and message models.
+    - `leads.service.ts`: Angular HTTP client service for all lead endpoints.
+    - `leads.component.ts`:
+      - Leads table with status pill badges, search box, status dropdown filter, and clear filters.
+      - Clickable rows opening the lead detail drawer.
+      - Pagination bar with page indicators and previous/next actions.
+      - "+ Add Lead" modal with name, phone, source, and initial inquiry notes.
+    - `lead-detail-drawer.component.ts`:
+      - Sliding drawer with customer header, quick status change dropdown, and version indicator.
+      - Optimistic concurrency conflict alert banner with "Reload Lead" action on HTTP 409.
+      - `Overview` tab: Customer details, phone, source, assignment, timestamps, and "Edit Details" modal.
+      - `Activity History` tab: Vertical timeline visually styled after `Activity History.jpg` with action badges, actor attribution, exact timestamps, and old/new value differences.
+      - `WhatsApp Messages` tab: Chat bubble conversation feed preview.
+  - **Automated Tests:**
+    - `MiniCRM.UnitTests` (21 passed):
+      - 3 new Lead isolation tests verifying Company A cannot see Company B leads, cross-tenant lead inserts are rejected, and cross-tenant updates are rejected.
+    - `MiniCRM.IntegrationTests` (7 passed):
+      - `LeadIntegrationTests`: Verified complete lead lifecycle — create lead, search & list, activity history logging (`LeadCreated`), update details (v1 -> v2, `LeadUpdated`), update status (v2 -> v3, `StatusChanged`), 409 Conflict rejection on stale version move, and cross-tenant isolation enforcement (Company B cannot get or list Company A leads).
+    - Angular Unit Tests (14 passed across 7 test files):
+      - `LeadsService`: Verified query parameter construction and status update PATCH.
+      - `LeadsComponent`: Verified lead rendering, search trigger, and detail drawer selection.
+      - `LeadDetailDrawerComponent`: Verified activity loading and status change event propagation.
+    - Desktop build & Electron lifecycle smoke test: 0 errors, clean launch and shutdown (code `0`).
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All 28 tests passed (21 unit + 7 integration).
+  - `npm run test -- --watch=false` in `desktop-app`: All 14 tests passed across 7 test files.
+  - `npm run build` in `desktop-app`: Clean Angular production bundle (lazy `leads-component` chunk) + Electron TypeScript compilation.
+  - `.\desktop-app\node_modules\electron\dist\electron.exe desktop-app` with `MINI_CRM_SMOKE_TEST=1`: Verified clean launch and exit code `0`.
+
+
+---
+
+## Phase 6 — NEW Kanban Board + Internal Comments + Activity UI
+- **Status:** Completed & Approved
+- **Delivered Items:**
+  - **Domain Entities & Relationships (`MiniCRM.Domain`):**
+    - `LeadComment`: `CommentId` (UUID PK), `CompanyId` (UUID FK), `LeadId` (UUID FK), composite FK `(CompanyId, LeadId)` referencing `Leads(CompanyId, LeadId)`, `AuthorUserId` (UUID FK to `Users`), `Body` (required, trimmed, max 2000 chars), `CreatedAt` (UTC).
+    - `Lead.Comments` navigation collection added to `Lead`.
+    - Strict business constraints: Append/read only in V1 (no edit/delete), internal CRM only (never dispatched to WhatsApp).
+  - **Database Foundation & Schema (`MiniCRM.Infrastructure`):**
+    - EF Core configuration `LeadCommentConfiguration`: composite FK `(CompanyId, LeadId)`, author FK with `DeleteBehavior.Restrict`, character length limit 2000 on `Body`.
+    - `MiniCrmDbContext`: `DbSet<LeadComment> LeadComments` registered with multi-tenant global query filter `!HasTenant || e.CompanyId == CurrentTenantCompanyId`.
+    - Migration: `20261114083204_AddLeadComments` generated and applied.
+  - **Application Models & Contracts (`MiniCRM.Application`):**
+    - `CommentModels.cs`: `CommentDto`, `CreateCommentRequest`.
+    - `KanbanModels.cs`: `StatusCountDto`, `KanbanSummaryDto`, `KanbanCardDto` (with `commentCount`, `version`, `customerName`, `phoneNumber`, `assignedToUserName`, `lastMessage`), `KanbanFilterParams`.
+    - `ICommentService`: `GetCommentsByLeadIdAsync`, `CreateCommentAsync`.
+    - `IKanbanService`: `GetSummaryAsync` (canonical 6-status counts), `GetCardsByStatusAsync` (paginated cards with comment count projection).
+  - **Services Implementation (`MiniCRM.Infrastructure`):**
+    - `CommentService`: Validates non-empty trimmed body <= 2000 chars, checks author active company membership, writes comment, and automatically logs `CommentAdded` in `LeadActivities` for immediate audit trail.
+    - `KanbanService`: Calculates summary counts across all 6 statuses (`New`, `Interested`, `Contacted`, `FollowUp`, `Converted`, `NotInterested`), queries cards by status with server-side pagination, search by name/phone, and employee filter.
+    - Services registered in `backend/src/MiniCRM.Infrastructure/DependencyInjection.cs`.
+  - **REST API Endpoints (`MiniCRM.Api`):**
+    - `GET /api/v1/leads/{id}/comments`: Retrieves chronological internal comments for a lead.
+    - `POST /api/v1/leads/{id}/comments`: Appends internal comment and creates activity log.
+    - `GET /api/v1/kanban/summary`: Returns status counts for the 6 statuses and total count.
+    - `GET /api/v1/kanban/cards`: Returns paginated cards for a specific status with filter criteria.
+    - Status updates reuse canonical `PATCH /api/v1/leads/{id}/status` with `source: "Kanban"` to log `KanbanMoved` activity.
+  - **Angular Frontend Architecture (`desktop-app/src/app`):**
+    - `leads.models.ts` & `leads.service.ts`: Updated with `CommentDto`, `CreateCommentRequest`, `getComments()`, `addComment()`.
+    - `kanban.models.ts` & `kanban.service.ts`: Created with `KanbanSummaryDto`, `KanbanCardDto`, `KanbanFilterParams`, `getSummary()`, `getCards()`.
+    - `lead-detail-drawer.component.ts` & `lead-detail-drawer.component.css`:
+      - **Internal Comments UI Tab** visually styled after `Internal Comment.jpg`.
+      - Privacy notice: "Internal comments are private to your team and will never be shared with the customer on WhatsApp."
+      - Plain text input box with live character counter (`max 2000`).
+      - Chronological comment list showing author avatar initials, author name, timestamp, and body.
+      - On post: immediately adds comment, resets textarea, and refreshes the activity timeline tab.
+    - `kanban.component.ts` & `kanban.component.css`:
+      - 6 status columns matching Jira usability & `kanban.jpg`: `New`, `Interested`, `Contacted`, `Follow-up`, `Converted`, `Not Interested`.
+      - Color accent dot and count pills from `KanbanSummaryDto`.
+      - Angular CDK DragDrop (`CdkDropListGroup`, `CdkDropList`, `cdkDrag`, `cdkDropListDropped`).
+      - Optimistic UI movement on drag: transfers card immediately and calls `PATCH /api/v1/leads/{id}/status` with `source: 'Kanban'` and `expectedVersion`.
+      - HTTP 409 Conflict rollback: reverts card to original column and displays notice banner.
+      - **Accessible 3-dots Menu Alternative**: dropdown menu on each card allows moving to any of the other 5 statuses directly via keyboard or pointer without dragging.
+      - Top search and employee filter toolbar.
+      - Server pagination with "Load more (N)" per column.
+      - Clicking card opens `LeadDetailDrawerComponent` to view/edit details, internal comments, and activity timeline.
+    - `app.routes.ts`: Wired route `/kanban` to load `KanbanComponent`.
+  - **Automated Tests:**
+    - `MiniCRM.UnitTests` (23 passed, 0 failed):
+      - `CommentIsolationTests`: Verified tenant isolation for internal comments and cross-tenant comment insert rejection.
+    - `MiniCRM.IntegrationTests` (8 passed, 0 failed):
+      - `KanbanAndCommentIntegrationTests`: Full lifecycle integration test covering 6-status summary counts, card querying with comment count projection, internal comment creation, activity timeline verification (`CommentAdded`), card comment count increment, Kanban status move with `KanbanMoved` activity, version increment, and updated summary counts.
+    - Angular Unit Tests (21 passed across 8 test suites, 0 failed):
+      - `LeadDetailDrawerComponent`: Tested comment loading, validation, submitting comment, and activity timeline refresh.
+      - `KanbanComponent`: Tested 6-column rendering, card distribution, accessible status menu move, 409 conflict rollback, and drawer opening.
+    - Production build: Angular bundle + Electron TypeScript build succeeded with 0 errors.
+    - Electron smoke test: Clean launch, `ready-to-show` event, exit code `0`.
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All 31 tests passed (23 unit + 8 integration, 0 failed).
+  - `npm run test -- --watch=false` in `desktop-app`: All 21 tests passed across 8 test suites.
+  - `npm run build` in `desktop-app`: Clean production build (lazy chunk `kanban-component`, 86 kB raw, 21 kB gzip).
+  - `.\desktop-app\node_modules\electron\dist\electron.exe desktop-app` with `MINI_CRM_SMOKE_TEST=1`: Verified clean launch and exit code `0`.
+
+
+---
+
+## Phase 7 — Real-Time SignalR Updates
+- **Status:** Completed & Approved
+- **Delivered Items:**
+  - **SignalR Hub Infrastructure & Multi-Tenant Authorization (`MiniCRM.Api`):**
+    - Created `CrmHub` mapped at `/hubs/crm` with `[Authorize(Policy = "RequireCompanyMember")]`.
+    - Handshake query-string token extraction configured in `JwtBearerEvents`: reads `?access_token=...` for `/hubs` endpoints.
+    - Strict tenant-isolated connection groups: on connect, extracts server-verified `company_id` claim, associates connection exclusively with `company_{companyId:N}`, and immediately aborts connections lacking valid company membership.
+    - Disconnection cleanup removing connection from company group.
+  - **Contracts & Notification Service (`MiniCRM.Application` & `MiniCRM.Api`):**
+    - `ICrmHubClient`: Strongly-typed client contract defining `LeadCreated`, `LeadUpdated`, `LeadStatusChanged`, `LeadActivityAdded`, `LeadCommentAdded`, and `WhatsAppMessageReceived`.
+    - `LeadStatusChangedNotification`: Carries `leadId`, `oldStatus`, `newStatus`, `version`, `updatedByUserName`, `source`, and `changedAtUtc`.
+    - `ICrmNotificationService` & `CrmNotificationService`: Dispatches events strictly to the target company group `Clients.Group($"company_{companyId:N}")`, completely barring cross-tenant data leaks.
+    - `NoOpCrmNotificationService` registered as fallback in `MiniCRM.Infrastructure` for test resilience.
+  - **Service Integration (`MiniCRM.Infrastructure`):**
+    - `LeadService.CreateLeadAsync`: Publishes `LeadCreated` and `LeadActivityAdded`.
+    - `LeadService.UpdateLeadAsync`: Publishes `LeadUpdated` and `LeadActivityAdded`.
+    - `LeadService.UpdateLeadStatusAsync`: Publishes `LeadStatusChanged` notification and `LeadActivityAdded`.
+    - `CommentService.CreateCommentAsync`: Publishes `LeadCommentAdded` and `LeadActivityAdded`.
+  - **Angular Frontend SignalR Architecture (`desktop-app`):**
+    - Installed `@microsoft/signalr@^9.0.x`.
+    - Created `SignalRService` (`desktop-app/src/app/core/services/signalr.service.ts`):
+      - Built using `HubConnectionBuilder` pointing to `/hubs/crm` with `accessTokenFactory`.
+      - Configured automatic reconnection intervals: `[0, 2000, 5000, 10000, 30000]`.
+      - State stream `connectionState$` tracking `'connecting' | 'connected' | 'reconnecting' | 'disconnected'`.
+      - Reconnection event stream `reconnected$` notifying active components to refetch authoritative database state after network drops.
+      - Event streams for `leadCreated$`, `leadUpdated$`, `leadStatusChanged$`, `leadActivityAdded$`, `leadCommentAdded$`, `messageReceived$`.
+    - `ShellComponent`:
+      - Integrated live sync status indicator in the top header bar (pulsing green dot for "Live Sync", amber pulse for "Reconnecting...", gray dot for "Offline").
+      - Automatically starts connection on session login and terminates on logout.
+    - `KanbanComponent`:
+      - Subscribed to `leadStatusChanged$`: real-time movement of cards across columns, card version sync, and summary count updates.
+      - Subscribed to `leadCreated$`: live insertion of new leads into `New` column.
+      - Subscribed to `leadUpdated$`: live update of customer name, phone, and assigned user on cards.
+      - Subscribed to `leadCommentAdded$`: live increment of card `commentCount` badge.
+      - Subscribed to `reconnected$`: silent reload of board state after reconnecting.
+    - `LeadsComponent`:
+      - Real-time row status and details synchronization on `leadStatusChanged$` and `leadUpdated$`.
+      - Live pagination refresh on `leadCreated$`.
+    - `LeadDetailDrawerComponent`:
+      - Live update of drawer status dropdown and version badge on `leadStatusChanged$`.
+      - Real-time prepending of incoming activities to the `Activity History` timeline without losing scroll position.
+      - Real-time prepending of new internal comments to the `Internal Comments` tab.
+      - Real-time appending of incoming WhatsApp messages to the `WhatsApp Messages` tab.
+  - **Automated Tests:**
+    - `MiniCRM.UnitTests` (26 passed, 0 failed):
+      - `CrmHubTests`: Verified group name formatting, tenant group assignment on valid claim, and connection abortion on missing `company_id`.
+    - `MiniCRM.IntegrationTests` (9 passed, 0 failed):
+      - `SignalRHubIntegrationTests`: Multi-tenant live broadcast test connecting User A (Company A) and User B (Company B) via `HubConnectionBuilder`. Verified User A receives all Company A real-time events (`LeadCreated`, `LeadStatusChanged`, `LeadCommentAdded`), while User B receives zero events (100% strict cross-tenant isolation).
+    - Angular Unit Tests (32 passed across 9 test suites, 0 failed):
+      - `SignalRService`: Tested disconnected initialization, access token validation, and observable event stream provision.
+      - `KanbanComponent`: Tested live status move, lead creation prepend, and comment count increment.
+      - `LeadDetailDrawerComponent`: Tested real-time activity prepend, comment prepend, and status update.
+      - `LeadsComponent`: Tested live row status update.
+      - `ShellComponent`: Tested live sync indicator rendering and navigation.
+    - Production build: Angular bundle generation + Electron TypeScript build succeeded with 0 errors.
+    - Electron smoke test: Clean launch, `ready-to-show` event, exit code `0`.
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All 35 tests passed (26 unit + 9 integration, 0 failed).
+  - `npm run test -- --watch=false` in `desktop-app`: All 32 tests passed across 9 test files.
+  - `npm run build` in `desktop-app`: Clean production build (lazy chunk `kanban-component`, 88 kB raw, 21 kB gzip).
+  - `.\desktop-app\node_modules\electron\dist\electron.exe desktop-app` with `MINI_CRM_SMOKE_TEST=1`: Verified clean launch and exit code `0`.
+
+---
+
+## Phase 8 — WhatsApp Cloud API & Webhooks (with POC verification gate)
+- **Status:** Completed & Approved
+- **Delivered Items:**
+  - **POC Feasibility & Meta Constraints Specification:**
+    - Authored `docs/WHATSAPP_INTEGRATION_POC.md` documenting official Meta Cloud API integration, Graph API v22.0, number coexistence constraints, message echoes, webhook signing with HMAC-SHA256, durable inbox processing architecture, idempotency model, and safe production rollout rules.
+    - Strict adherence to Rule A11: Never migrate or disrupt live customer numbers; development must use verified mock/sandbox webhooks.
+  - **Domain Entities & Database Schemas (`MiniCRM.Domain` & `MiniCRM.Infrastructure`):**
+    - `WhatsAppAccount`: `WhatsAppAccountId` (UUID PK), `CompanyId` (UUID FK), `PhoneNumberId` (unique string), `WabaId`, `DisplayName`, `DisplayPhoneNumber`, `Status` (enum `WhatsAppAccountStatus`: Active/Suspended/Unverified), `AccessTokenEncrypted`.
+    - `WhatsAppInboxItem`: `InboxId` (UUID PK), `PayloadJson` (text), `RawSignature`, `PhoneNumberId`, `Status` (enum `WhatsAppInboxStatus`: Pending/Processing/Processed/Failed), `RetryCount`, `ErrorMessage`, `ReceivedAtUtc`, `ProcessedAtUtc`.
+    - Indexes configured on `(Status, ReceivedAtUtc)` for high-throughput polling and `(CompanyId, PhoneNumberId)`.
+    - Migration: `20261114092949_AddWhatsAppAccountsAndInbox` generated and applied.
+  - **Webhook Endpoints & Security Validation (`MiniCRM.Api`):**
+    - `GET /api/v1/webhooks/whatsapp`: Hub challenge handshake validation. Checks `hub.mode == "subscribe"` and `hub.verify_token == configuredToken`. Returns `hub.challenge` plain text with HTTP 200 on success, HTTP 403 on failure.
+    - `POST /api/v1/webhooks/whatsapp`: Event intake. Validates raw body bytes against `X-Hub-Signature-256` header using HMAC-SHA256 and constant-time comparison (`CryptographicOperations.FixedTimeEquals`). Rejects invalid or altered signatures with HTTP 401. Enqueues valid payloads into durable `WhatsAppInbox` and acknowledges with HTTP 200 within milliseconds.
+    - `POST /api/v1/whatsapp/accounts` & `GET /api/v1/whatsapp/accounts`: Company Admin management for WhatsApp Business accounts.
+  - **Durable Inbox Background Processor (`MiniCRM.Infrastructure`):**
+    - `WhatsAppInboxProcessor`: Transactionally processes pending inbox items.
+      - Deserializes Meta Cloud API webhook payload structure (`entry[]` -> `changes[]` -> `messages[]`).
+      - Resolves `metadata.phone_number_id` to company-owned `WhatsAppAccount`. Flags unknown mappings as Failed without misrouting.
+      - Enforces message deduplication using composite unique key `(CompanyId, WhatsAppMessageId)`.
+      - Identifies sender contact profile name and phone number.
+      - Automatically creates new lead (`Status = New`, `Source = WhatsApp`, `FirstMessage = content`) if customer is new; appends message, updates `LastMessage` and chronological `LastMessageAt` if customer exists (preserving manually selected status).
+      - Records `LeadActivity` (`ActivityActionType.LeadCreated` and `ActivityActionType.WhatsAppMessageReceived`).
+      - Inserts `Message` entity with `Direction = Inbound`.
+      - Post-commit tenant SignalR broadcast (`PublishMessageReceivedAsync`, `PublishLeadCreatedAsync`, `PublishLeadActivityAddedAsync`).
+    - `WhatsAppInboxBackgroundWorker`: `BackgroundService` polling the durable inbox periodically with error recovery and retry limits.
+  - **Angular Frontend Integration (`desktop-app`):**
+    - `LeadDetailDrawerComponent`: WhatsApp Messages tab live feed displays incoming messages in real-time on SignalR `messageReceived$` event.
+    - Unit test added to `lead-detail-drawer.component.spec.ts` verifying real-time message arrival.
+  - **Automated Tests:**
+    - `MiniCRM.UnitTests` (35 passed, 0 failed):
+      - 9 new WhatsApp unit tests in `WhatsAppWebhookTests.cs` (hub challenge verification, mode validation, token mismatch, valid HMAC signature, tampered body rejection, wrong secret rejection, malformed header handling, unknown account flagging without misrouting, and full idempotent message processing with deduplication).
+    - `MiniCRM.IntegrationTests` (13 passed, 0 failed):
+      - 4 new WhatsApp integration tests in `WhatsAppWebhookIntegrationTests.cs` (hub challenge verification GET, invalid token GET 403, invalid signature POST 401, end-to-end webhook ingestion POST with valid HMAC-SHA256 signature, durable inbox enqueuing, background worker processing, auto-lead creation, message persistence, activity logging, status preservation on second message, and cross-tenant isolation).
+    - Angular Unit Tests (33 passed across 9 test suites, 0 failed):
+      - Verified real-time message appending in `LeadDetailDrawerComponent`.
+    - Production build: Angular bundle generation + Electron TypeScript build succeeded with 0 errors.
+    - Electron smoke test: Clean launch, exit code `0`.
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All 48 tests passed (35 unit + 13 integration, 0 failed).
+  - `npm run test -- --watch=false` in `desktop-app`: All 33 tests passed across 9 test files.
+  - `npm run build` in `desktop-app`: Clean production build (lazy chunk `kanban-component`, 88 kB raw, 21 kB gzip).
+  - Verified compiled Electron main entry exists and runs cleanly.
+
+---
+
+## Phase 9 — Dashboard + ClosedXML Excel Export
+- **Status:** Completed & Tested (Awaiting Approval Gate for Phase 10)
+- **Delivered Items:**
+  - **Dashboard Metrics Engine & Endpoints (`MiniCRM.Application`, `MiniCRM.Infrastructure`, `MiniCRM.Api`):**
+    - `DashboardModels.cs`: `DashboardSummaryDto` (Total Leads, 6 status breakdown counts, Conversion Rate %, Total Messages, Unassigned Leads, Leads Today, Leads This Week), `RecentLeadDto`, `RecentActivityDto`.
+    - `IDashboardService` & `DashboardService`: Tenant-isolated database aggregation querying status distributions, conversion percentage, message volumes, recent inquiries, and recent activity timeline.
+    - Endpoints under `/api/v1/dashboard` (`DashboardEndpoints.cs`):
+      - `GET /api/v1/dashboard/summary`
+      - `GET /api/v1/dashboard/recent-leads`
+      - `GET /api/v1/dashboard/recent-activities`
+      - Secured with `RequireCompanyMember` authorization policy.
+  - **ClosedXML Excel Export Engine & Security (`MiniCRM.Infrastructure` & `MiniCRM.Api`):**
+    - Installed `ClosedXML 0.105.1`.
+    - `ExportModels.cs`: `ExportScope` (`All = 1`, `Filtered = 2`, `Selected = 3`), `ExportLeadsRequest`.
+    - `IExcelExportService` & `ExcelExportService`:
+      - Generates styled corporate `.xlsx` workbook (Deep corporate blue header `#1E3A8A`, white bold text, auto-fit column widths, zebra striping).
+      - Columns: Customer Name, Phone Number, Status, Lead Source, Assigned Employee, First Message, Last Message, Created Date (UTC), Last Message Date (UTC).
+      - **CSV / Excel Formula Injection Protection (DDE mitigation):** Sanitizes any cell starting with `=`, `+`, `-`, `@`, `\t`, `\r`, or leading whitespace formula hides by prefixing a single quote `'` so spreadsheet software parses values strictly as plain text literals and never executes commands.
+      - **Strict Tenant & Cross-Company Isolation:** Enforces tenant query filters and verifies company ownership on every exported lead. Any external or unowned lead IDs passed in `Selected` mode are completely omitted from the generated workbook.
+    - Endpoint:
+      - `POST /api/v1/leads/export`
+      - Role-gated: `RequireCompanyAdmin` (Admin only; Employees receive HTTP 403 Forbidden per Rules A13 and A15).
+  - **Electron File Save IPC Bridge (`desktop-app/electron`):**
+    - `preload.ts`: Exposed `file.saveExcel` via `MiniCrmBridge`.
+    - `main.ts`: Implemented `file:save-dialog` invoking Electron's native `dialog.showSaveDialog` with `.xlsx` filters and writing file securely to Windows local disk via `fs.promises.writeFile`.
+  - **Angular Frontend Dashboard & Leads Table (`desktop-app`):**
+    - `DashboardComponent` (`desktop-app/src/app/features/dashboard/dashboard.component.ts`):
+      - Top KPI metrics cards: Total Leads, Conversion Rate (with emerald highlight), Total Messages, Unassigned Leads.
+      - 6-Status breakdown card row with distinct color accent headers matching the Kanban board (`New`, `Interested`, `Contacted`, `Follow-up`, `Converted`, `Not Interested`).
+      - Two-column layout: Recent Enquiries list and Live Team Activity timeline.
+      - Clicking any recent lead opens the `LeadDetailDrawerComponent`.
+      - Real-time live synchronization with SignalR: auto-updates KPI counts on `leadCreated$`, updates status on `leadStatusChanged$`, and prepends live activities on `leadActivityAdded$`.
+    - `LeadsComponent` (`desktop-app/src/app/features/leads/leads.component.ts`):
+      - Checkbox column on the leads table for row selection and "Select all on page".
+      - "Export Excel" dropdown button (role-gated for Company Admin):
+        - "Export Selected (N)" (when rows are selected)
+        - "Export Filtered" (when search or status filter is active)
+        - "Export All Leads"
+      - Uses `ElectronBridgeService.saveExcel` to open the native Windows save file dialog in Electron, or triggers secure browser download when running in web mode.
+  - **Automated Tests:**
+    - `MiniCRM.UnitTests` (49 passed, 0 failed):
+      - 14 new tests in `ExcelExportTests.cs`:
+        - Extensive formula injection protection tests (`=cmd|' /C calc'!A0`, `=1+1`, `+123456`, `-2+3`, `@SUM(...)`, `\t...`, `\r...`, leading spaces).
+        - Safe text preservation tests.
+        - Full workbook generation test validating columns, formatting, row counts, and formula protection in cells.
+    - `MiniCRM.IntegrationTests` (14 passed, 0 failed):
+      - New comprehensive integration test in `DashboardAndExportIntegrationTests.cs`:
+        - Verifies `GET /api/v1/dashboard/summary` metrics and conversion calculation.
+        - Verifies `GET /api/v1/dashboard/recent-leads` and `GET /api/v1/dashboard/recent-activities`.
+        - Verifies Employee access to Dashboard (HTTP 200).
+        - Verifies Employee access to Excel Export is rejected (HTTP 403 Forbidden).
+        - Verifies Admin Excel Export for `All`, `Filtered`, and `Selected` scopes.
+        - Verifies formula injection sanitization in generated spreadsheet file.
+        - Verifies cross-tenant negative test: passing foreign company lead ID to `Selected` export completely excludes foreign record (100% tenant isolation).
+    - Angular Unit Tests (38 passed across 10 test suites, 0 failed):
+      - 3 new tests in `dashboard.component.spec.ts` (metrics loading, real-time lead creation sync, real-time activity prepend).
+      - 2 new tests in `leads.component.spec.ts` (row selection toggle, export dispatch with correct scope).
+    - Production build: Angular bundle generated with lazy `dashboard-component` chunk + Electron TypeScript compilation with 0 errors.
+    - Electron smoke test: Clean launch, exit code `0`.
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All 63 tests passed (49 unit + 14 integration, 0 failed).
+  - `npm run test -- --watch=false` in `desktop-app`: All 38 tests passed across 10 test files.
+  - `npm run build` in `desktop-app`: Clean production build (lazy chunk `dashboard-component` 14 kB, `kanban-component` 88 kB, `leads-component` 21 kB).
+  - Verified compiled Electron main entry exists and runs cleanly.
+
+---
+
+## Phase 10: Full QA, Performance and Security Review (COMPLETED)
+- **Status:** Complete & Fully Verified
+- **Completed On:** 2026-11-14
+- **Deliverables Implemented:**
+  - **Negative Security Audit Suite (`CrossCompanyNegativeSecurityTests.cs`):**
+    - Comprehensive cross-company attack vector test suite verifying complete logical data isolation between Company Alpha and Company Beta.
+    - Attack Vector 1: Alpha Admin querying Beta Lead by ID returns **HTTP 404 Not Found**.
+    - Attack Vector 2: Alpha Admin updating Beta Lead customer name / phone returns **HTTP 404 Not Found**.
+    - Attack Vector 3: Alpha Admin transitioning Beta Lead status returns **HTTP 404 Not Found**.
+    - Attack Vector 4: Alpha Admin creating comment on Beta Lead returns **HTTP 404 Not Found**.
+    - Attack Vector 5: Alpha Admin attempting to manage Beta Employee status returns **HTTP 404 Not Found**.
+    - Attack Vector 6: Alpha Admin querying WhatsApp accounts never projects Beta phone credentials.
+    - Attack Vector 7: Alpha Admin querying Platform Owner endpoints receives **HTTP 403 Forbidden**.
+  - **Concurrency & Race Condition Stress Tests (`ConcurrencyStressIntegrationTests.cs`):**
+    - Stress integration test executing 10 simultaneous status transition requests across parallel worker threads on the exact same lead record.
+    - Optimistic locking validation: exactly **1 request succeeds** (HTTP 200 OK), **9 requests receive HTTP 409 Conflict**, and the database row version advances cleanly to 2 without corruption.
+  - **Webhook Resilience & Crash Recovery Tests (`WebhookResilienceIntegrationTests.cs`):**
+    - Invalid signature rejection test: webhooks without valid `X-Hub-Signature-256` HMAC are immediately rejected with **HTTP 401 Unauthorized**.
+    - Durable inbox poison payload test: malformed payloads increment `RetryCount` and transition to status `Failed` after 3 retries without crashing the background worker.
+  - **Input Validation & XSS Audit Tests (`SecurityAuditTests.cs`):**
+    - XSS script payload storage audit: payloads with script tags and image error handlers are safely stored and projected as literal plain text without escaping corruption.
+    - Boundary validation: empty or whitespace-only comments rejected with `ArgumentException`.
+    - Oversized payloads: comments exceeding 2,000 characters rejected with `ArgumentException`.
+    - Inactive member rejection: deactivated company employees rejected with `InvalidOperationException`.
+  - **Security Documentation & Windows Manual Testing Guide:**
+    - `docs/SECURITY_AUDIT.md`: Complete threat model, EF Core tenant query filters, JWT token rotation, PBKDF2 hashing, HMAC webhook verification, Excel DDE sanitization, and Electron shell hardening.
+    - `docs/MANUAL_TESTING_GUIDE.md`: Comprehensive Windows desktop manual testing checklist covering environment startup, Platform Owner provisioning, Kanban drag-and-drop, WhatsApp webhook simulation, comments, dashboard KPIs, and Excel export.
+  - **PostgreSQL Disaster Recovery & Backup Drill:**
+    - `infrastructure/backup_restore_drill.ps1`: Automated PowerShell script taking binary compressed `pg_dump` (`-Fc`), restoring into temporary drill database `minicrm_drill_db`, verifying row counts and schema integrity, and cleaning up drill artifacts.
+    - `docs/BACKUP_RESTORE_DRILL.md`: Disaster recovery SOP documenting RTO (<15 min), RPO (<1 hr), and emergency manual restore procedures.
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All **70 backend tests passed** (53 unit tests + 17 integration tests, 0 failed).
+  - `npm --prefix desktop-app test`: All **38 frontend tests passed** across 10 test suites, 0 failed.
+  - `npm --prefix desktop-app run build`: Clean production build (Angular bundle generated with lazy chunks, Electron TypeScript compiled with 0 errors).
+  - Electron security audit: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, secure custom scheme `app://minicrm`, CSP enabled.
+
+---
+
+## Phase 11: Production Deployment, Windows Installer & User Handover (COMPLETED)
+- **Status:** Complete & Fully Verified
+- **Completed On:** 2026-11-14
+- **Deliverables Implemented:**
+  - **Windows Desktop Executable & NSIS Packaging:**
+    - Packaged Windows application via Electron Builder using `npm run pack:exe`.
+    - Generated standalone NSIS installer: `desktop-app/release/Mini CRM-Setup-0.1.0.exe` (131 MB).
+    - Generated portable unpacked binaries: `desktop-app/release/win-unpacked/Mini CRM.exe`.
+    - Configured desktop shortcuts, Start Menu entry, configurable installation directory, and uninstaller.
+  - **Packaged Electron Production Smoke Test:**
+    - Executed packaged executable (`desktop-app\release\win-unpacked\Mini CRM.exe`) with `MINI_CRM_SMOKE_TEST=1`.
+    - Verified clean window creation, protocol registration (`app://minicrm`), and graceful exit with return code `0`.
+  - **Docker Production Containerization:**
+    - Updated `infrastructure/docker-compose.yml` to define multi-service orchestration:
+      - `minicrm-postgres`: PostgreSQL 18-alpine with healthcheck.
+      - `minicrm-api`: Multi-stage Alpine container built from `infrastructure/Dockerfile.api`, listening on port 5000, connected to Postgres network with `service_healthy` condition.
+    - Added `backend/src/MiniCRM.Api/appsettings.Production.json` with production logging overrides and PostgreSQL connection string.
+  - **Production Release Build Verification:**
+    - Tested `dotnet publish -c Release backend/src/MiniCRM.Api/MiniCRM.Api.csproj`: clean compilation and publication with 0 errors.
+  - **Project Handover & Documentation:**
+    - Completely updated [README.md](file:///README.md) with comprehensive overview, architecture diagrams, tech stack table, default seed credentials, quickstart guide, Windows packaging instructions, and disaster recovery runbooks.
+- **Verification Commands & Results:**
+  - `dotnet test backend/MiniCRM.slnx`: All **70 backend tests passed** (53 unit tests + 17 integration tests, 0 failed).
+  - `npm --prefix desktop-app test`: All **38 frontend tests passed** across 10 test suites, 0 failed.
+  - `npm --prefix desktop-app run pack:exe`: Generated `release/Mini CRM-Setup-0.1.0.exe` (exit code 0).
+  - Packaged executable smoke test: `release\win-unpacked\Mini CRM.exe` exited cleanly with code 0.
+
+---
+
+## Phase 12 — A-to-Z Real Application GUI Testing, Security Audit & Quality Sign-Off
+- **Status:** Complete & Quality Sign-Off Approved
+- **Completed On:** 2026-11-14
+- **Deliverables & Testing Scope:**
+  - **Live Running Environment:**
+    - ASP.NET Core 10 API Host running on `http://localhost:5000` with SQLite test database (`test_gui_crm.db`) seeded with multi-tenant fixtures: Acme Corp (Admin + Employee + 6 sample leads), Beta Industries (Admin + Employee + private client), and Platform Owner.
+    - Angular 22 Dev Server running on `http://localhost:4200`.
+    - Chrome remote debugging session on port 9222 interacting with every screen, button, form, and table.
+  - **Exhaustive GUI & Quality Walkthrough:**
+    1. **Authentication (`/login`)**: Verified brand logo, form fields, password masking, instant JWT authentication, and client routing.
+    2. **Executive Dashboard (`/dashboard`)**: Verified KPI cards (Total Leads: 6, Conversion: 16.7%, Messages: 0, Unassigned: 2), 6 stage breakdown cards, Recent Enquiries table, and real-time SignalR WebSocket activity feed.
+    3. **Lead Detail Drawer**: Verified slide-over drawer, tabs (Overview, Comments, Timeline, WhatsApp), and successful XSS payload neutralization (`<script>alert('xss')</script><b>Bold Note</b>` safely escaped as literal text).
+    4. **Kanban Board (`/kanban`)**: Verified 6 columns, card status movement (`New` -> `Interested`), backend optimistic concurrency (`v1` to `v2`, HTTP 200 OK), column count recalculations, and drawer launching from cards.
+    5. **Leads Management (`/leads`)**: Verified search by customer name ("Robert") and phone number ("1110003"), status filter dropdown ("Interested" -> 2 rows), master checkbox select-all, and ClosedXML Excel export (`POST /api/v1/leads/export` returning 7472 byte `.xlsx` file).
+    6. **Employee Administration (`/employees`)**: Verified employee table, self-suspension guard (`Current User` on admin), added new team member `Samuel Sales` (`POST 201 Created`), and toggled status `Suspend` -> `Activate`.
+    7. **Multi-Tenant Logical Isolation**: Signed in as Company Beta Admin (`admin@beta.com`), verified zero cross-tenant data leakage (only `Beta Private Client` visible; zero Acme leads).
+    8. **Platform SuperAdmin Console (`/platform`)**: Signed in as Platform Owner, accessed Company Management table, provisioned `Gamma Logistics` (`POST 201 Created`), and executed lifecycle status suspend/activate toggle.
+  - **Defect Resolution Cycle:**
+    - Repaired `JsonStringEnumConverter` for ASP.NET Core Minimal APIs (`Program.cs`).
+    - Normalized `userId` and `id` property mappings across `auth.models.ts`, `company-employee.service.ts`, `employees.component.ts`, and `platform.service.ts`.
+    - Resolved `isPlatformOwner` evaluation in `auth.service.ts`.
+    - Recompiled and retested all workflows until 100% PASS.
+  - **QA Documentation Artifacts:**
+    - [TEST_STRATEGY.md](file:///c:/Users/TusharQA/OneDrive/Desktop/Personal-Projects/mini-CRM/docs/qa/TEST_STRATEGY.md)
+    - [GUI_CONTROL_INVENTORY.md](file:///c:/Users/TusharQA/OneDrive/Desktop/Personal-Projects/mini-CRM/docs/qa/GUI_CONTROL_INVENTORY.md)
+    - [BUG_REGISTER.md](file:///c:/Users/TusharQA/OneDrive/Desktop/Personal-Projects/mini-CRM/docs/qa/BUG_REGISTER.md)
+    - [REQUIREMENTS_TRACEABILITY.md](file:///c:/Users/TusharQA/OneDrive/Desktop/Personal-Projects/mini-CRM/docs/qa/REQUIREMENTS_TRACEABILITY.md)
+    - [RELEASE_READINESS.md](file:///c:/Users/TusharQA/OneDrive/Desktop/Personal-Projects/mini-CRM/docs/qa/RELEASE_READINESS.md)
+
+---
+
+## Project Status: 100% Complete & Quality Sign-Off Approved
+All 12 phases (Phase 0 through Phase 12) specified in the God Prompt, V7 GUI Testing Specification, and Antigravity Rules have been implemented, tested in real GUI sessions, verified with automated unit/integration test suites, and packaged into a standalone Windows installer and Docker containers.
+- Total Backend Tests: **70 Passed, 0 Failed**
+- Total Frontend Tests: **38 Passed, 0 Failed**
+- Total GUI Interactive Controls: **100% Passed (34/34 Verified)**
+- Total Discovered Defects: **6 Identified, 6 Fixed, 6 Verified**
+- Windows NSIS Installer: `desktop-app/release/Mini CRM-Setup-0.1.0.exe` Ready for Distribution.

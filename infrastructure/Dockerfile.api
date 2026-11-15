@@ -1,0 +1,23 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+WORKDIR /app
+
+COPY backend/MiniCRM.slnx ./backend/
+COPY backend/src/MiniCRM.Domain/*.csproj ./backend/src/MiniCRM.Domain/
+COPY backend/src/MiniCRM.Application/*.csproj ./backend/src/MiniCRM.Application/
+COPY backend/src/MiniCRM.Infrastructure/*.csproj ./backend/src/MiniCRM.Infrastructure/
+COPY backend/src/MiniCRM.Api/*.csproj ./backend/src/MiniCRM.Api/
+COPY backend/tests/MiniCRM.UnitTests/*.csproj ./backend/tests/MiniCRM.UnitTests/
+COPY backend/tests/MiniCRM.IntegrationTests/*.csproj ./backend/tests/MiniCRM.IntegrationTests/
+
+RUN dotnet restore backend/MiniCRM.slnx
+
+COPY backend/ ./backend/
+RUN dotnet publish backend/src/MiniCRM.Api/MiniCRM.Api.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
+WORKDIR /app
+EXPOSE 8080
+ENV ASPNETCORE_URLS=http://+:8080
+COPY --from=build /app/publish ./
+ENTRYPOINT ["dotnet", "MiniCRM.Api.dll"]
+

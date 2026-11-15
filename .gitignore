@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Angular
+desktop-app/.angular/
+desktop-app/dist/
+desktop-app/tmp/
+
+# Electron
+desktop-app/dist-electron/
+desktop-app/release/
+
+# .NET
+backend/**/bin/
+backend/**/obj/
+backend/.vs/
+*.user
+*.suo
+
+# Environment & Secrets
+.env
+.env.local
+*.pfx
+*.p12
+*.key
+appsettings.Development.json
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
