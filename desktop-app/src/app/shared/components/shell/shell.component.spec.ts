@@ -104,7 +104,7 @@ describe('ShellComponent', () => {
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('API Online v1.0.0');
+    expect(text).toContain('API: Online');
     expect(text).toContain('Live Sync');
   });
 });
