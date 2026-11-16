@@ -9,43 +9,49 @@ export enum LeadStatus {
 
 export const LEAD_STATUS_CONFIG: Record<
   LeadStatus,
-  { label: string; badgeClass: string; borderClass: string; bgClass: string }
+  { label: string; badgeClass: string; borderClass: string; bgClass: string; dotClass: string }
 > = {
   [LeadStatus.New]: {
     label: 'New',
     badgeClass: 'bg-sky-100 text-sky-700 border-sky-200',
     borderClass: 'border-sky-500',
     bgClass: 'bg-sky-50',
+    dotClass: 'bg-sky-500',
   },
   [LeadStatus.Interested]: {
     label: 'Interested',
     badgeClass: 'bg-indigo-100 text-indigo-700 border-indigo-200',
     borderClass: 'border-indigo-500',
     bgClass: 'bg-indigo-50',
+    dotClass: 'bg-indigo-500',
   },
   [LeadStatus.Contacted]: {
     label: 'Contacted',
     badgeClass: 'bg-amber-100 text-amber-700 border-amber-200',
     borderClass: 'border-amber-500',
     bgClass: 'bg-amber-50',
+    dotClass: 'bg-amber-500',
   },
   [LeadStatus.FollowUp]: {
     label: 'Follow-up',
     badgeClass: 'bg-purple-100 text-purple-700 border-purple-200',
     borderClass: 'border-purple-500',
     bgClass: 'bg-purple-50',
+    dotClass: 'bg-purple-500',
   },
   [LeadStatus.Converted]: {
     label: 'Converted',
     badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200',
     borderClass: 'border-emerald-500',
     bgClass: 'bg-emerald-50',
+    dotClass: 'bg-emerald-500',
   },
   [LeadStatus.NotInterested]: {
     label: 'Not Interested',
     badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
     borderClass: 'border-slate-400',
     bgClass: 'bg-slate-50',
+    dotClass: 'bg-slate-400',
   },
 };
 
@@ -122,6 +128,11 @@ export interface UpdateLeadRequest {
   customerName: string;
   phoneNumber?: string;
   assignedToUserId?: string;
+  expectedVersion: number;
+}
+
+export interface UpdateLeadAssigneeRequest {
+  assignedToUserId: string | null;
   expectedVersion: number;
 }
 

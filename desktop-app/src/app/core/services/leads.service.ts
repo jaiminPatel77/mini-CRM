@@ -11,6 +11,7 @@ import {
   LeadFilterParams,
   MessageDto,
   PaginatedResult,
+  UpdateLeadAssigneeRequest,
   UpdateLeadRequest,
   UpdateLeadStatusRequest,
 } from '../models/leads.models';
@@ -69,6 +70,10 @@ export class LeadsService {
 
   async updateLead(id: string, request: UpdateLeadRequest): Promise<LeadDto> {
     return firstValueFrom(this.http.patch<LeadDto>(`${this.baseUrl}/${id}`, request));
+  }
+
+  async updateLeadAssignee(id: string, request: UpdateLeadAssigneeRequest): Promise<LeadDto> {
+    return firstValueFrom(this.http.patch<LeadDto>(`${this.baseUrl}/${id}/assignee`, request));
   }
 
   async updateLeadStatus(id: string, request: UpdateLeadStatusRequest): Promise<LeadDto> {

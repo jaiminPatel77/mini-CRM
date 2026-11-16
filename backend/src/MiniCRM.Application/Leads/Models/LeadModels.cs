@@ -35,6 +35,11 @@ public record UpdateLeadRequest(
     int ExpectedVersion
 );
 
+public record UpdateLeadAssigneeRequest(
+    Guid? AssignedToUserId,
+    int ExpectedVersion
+);
+
 public record UpdateLeadStatusRequest(
     LeadStatus TargetStatus,
     int ExpectedVersion,

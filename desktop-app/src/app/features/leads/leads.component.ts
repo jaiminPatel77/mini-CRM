@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import {
@@ -39,7 +39,7 @@ import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
             <div class="export-dropdown-wrap">
               <button
                 class="export-btn"
-                (click)="toggleExportMenu()"
+                (click)="toggleExportMenu($event)"
                 [disabled]="isExporting()"
               >
                 <span>📊</span>
@@ -882,7 +882,24 @@ export class LeadsComponent implements OnInit, OnDestroy {
     this.selectedLeadIds.set(current);
   }
 
-  toggleExportMenu(): void {
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    if (this.showExportMenu()) {
+      this.showExportMenu.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showExportMenu()) {
+      this.showExportMenu.set(false);
+    } else if (this.showAddModal()) {
+      this.closeAddModal();
+    }
+  }
+
+  toggleExportMenu(event?: Event): void {
+    event?.stopPropagation();
     this.showExportMenu.update((v) => !v);
   }
 

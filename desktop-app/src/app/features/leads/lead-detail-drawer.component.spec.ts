@@ -3,6 +3,8 @@ import { SimpleChange } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { vi } from 'vitest';
+import { AuthService } from '../../core/services/auth.service';
+import { CompanyEmployeeService } from '../../core/services/company-employee.service';
 import {
   ActivityActionType,
   CommentDto,
@@ -70,7 +72,26 @@ describe('LeadDetailDrawerComponent', () => {
       }),
     ),
     updateLeadStatus: vi.fn().mockResolvedValue({ ...mockLead, status: LeadStatus.Interested, version: 2 }),
+    updateLeadAssignee: vi.fn().mockImplementation((_id: string, req: { assignedToUserId: string | null; expectedVersion: number }) =>
+      Promise.resolve({
+        ...mockLead,
+        assignedToUserId: req.assignedToUserId ?? undefined,
+        assignedToUserName: req.assignedToUserId ? 'Edward Employee' : undefined,
+        version: 2,
+      })
+    ),
     getLeadById: vi.fn().mockResolvedValue(mockLead),
+  };
+
+  const mockEmployeeService = {
+    getEmployees: vi.fn().mockResolvedValue([
+      { userId: 'emp-1', id: 'emp-1', fullName: 'Edward Employee', email: 'edward@acme.com', role: 'Employee', isActive: true },
+      { userId: 'admin-1', id: 'admin-1', fullName: 'Alice Admin', email: 'alice@acme.com', role: 'CompanyAdmin', isActive: true },
+    ]),
+  };
+
+  const mockAuthService = {
+    currentUser: vi.fn().mockReturnValue({ userId: 'admin-1', fullName: 'Alice Admin', email: 'alice@acme.com', role: 'CompanyAdmin' }),
   };
 
   let mockSignalRService: {
@@ -99,6 +120,8 @@ describe('LeadDetailDrawerComponent', () => {
       providers: [
         provideHttpClient(),
         { provide: LeadsService, useValue: mockLeadsService },
+        { provide: CompanyEmployeeService, useValue: mockEmployeeService },
+        { provide: AuthService, useValue: mockAuthService },
         { provide: SignalRService, useValue: mockSignalRService },
       ],
     }).compileComponents();
@@ -213,5 +236,38 @@ describe('LeadDetailDrawerComponent', () => {
 
     expect(component.messages().length).toBe(1);
     expect(component.messages()[0].messageContent).toBe('I am interested in pricing details.');
+  });
+
+  it('updates lead assignee when selected and loads employees', async () => {
+    await component.loadEmployees();
+    expect(component.employees().length).toBe(2);
+
+    await component.selectAssignee({
+      userId: 'emp-1',
+      fullName: 'Edward Employee',
+      email: 'edward@acme.com',
+      role: 'Employee',
+      isActive: true,
+    });
+
+    expect(mockLeadsService.updateLeadAssignee).toHaveBeenCalledWith('lead-test-1', {
+      assignedToUserId: 'emp-1',
+      expectedVersion: 1,
+    });
+    expect(component.lead.assignedToUserName).toBe('Edward Employee');
+    expect(component.lead.version).toBe(2);
+  });
+
+  it('closes dropdowns on outside click and escape key', () => {
+    component.isStatusOpen.set(true);
+    component.isAssigneeOpen.set(true);
+
+    component.onDocumentClick();
+    expect(component.isStatusOpen()).toBe(false);
+    expect(component.isAssigneeOpen()).toBe(false);
+
+    component.isStatusOpen.set(true);
+    component.onEscapeKey();
+    expect(component.isStatusOpen()).toBe(false);
   });
 });

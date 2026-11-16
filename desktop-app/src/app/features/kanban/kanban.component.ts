@@ -509,6 +509,13 @@ export class KanbanComponent implements OnInit, OnDestroy {
     }
   }
 
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    if (this.activeMenuCardId()) {
+      this.closeActiveMenu();
+    }
+  }
+
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
     if (this.activeMenuCardId()) {
@@ -783,6 +790,8 @@ export class KanbanComponent implements OnInit, OnDestroy {
           // In same column: update details
           col.cards[idx].customerName = updated.customerName;
           col.cards[idx].phoneNumber = updated.phoneNumber;
+          col.cards[idx].assignedToUserName = updated.assignedToUserName;
+          col.cards[idx].assignedToUserId = updated.assignedToUserId;
           col.cards[idx].version = updated.version;
         } else {
           // Moved status: remove from current column and insert into new column
@@ -790,6 +799,8 @@ export class KanbanComponent implements OnInit, OnDestroy {
           card.status = updated.status;
           card.customerName = updated.customerName;
           card.phoneNumber = updated.phoneNumber;
+          card.assignedToUserName = updated.assignedToUserName;
+          card.assignedToUserId = updated.assignedToUserId;
           card.version = updated.version;
           const targetCol = this.columns.find((c) => c.status === updated.status);
           if (targetCol) {

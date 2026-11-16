@@ -111,6 +111,39 @@ public static class LeadEndpoints
             }
         });
 
+        // PATCH /api/v1/leads/{id}/assignee
+        group.MapPatch("/{id:guid}/assignee", async (
+            Guid id,
+            UpdateLeadAssigneeRequest request,
+            ClaimsPrincipal user,
+            ILeadService leadService,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var userId = GetUserId(user);
+                var updated = await leadService.UpdateLeadAssigneeAsync(id, request, userId, ct);
+                return Results.Ok(updated);
+            }
+            catch (ConcurrencyConflictException ex)
+            {
+                return Results.Conflict(new
+                {
+                    message = ex.Message,
+                    currentVersion = ex.CurrentVersion,
+                    expectedVersion = ex.ExpectedVersion
+                });
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        });
+
         // PATCH /api/v1/leads/{id}/status
         group.MapPatch("/{id:guid}/status", async (
             Guid id,

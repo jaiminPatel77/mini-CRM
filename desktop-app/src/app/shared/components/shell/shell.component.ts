@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ConnectionState, NotificationDto } from '../../../core/models/notification.models';
@@ -118,9 +118,9 @@ interface NavItem {
         <!-- Right: Notifications, User Profile & Window Controls -->
         <div class="flex items-center gap-2.5">
           <!-- Notification Bell & Flyout -->
-          <div class="relative">
+          <div class="relative" (click)="$event.stopPropagation()">
             <button
-              (click)="toggleNotifications()"
+              (click)="toggleNotifications($event)"
               class="relative rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
               title="Notifications"
             >
@@ -522,7 +522,22 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
   }
 
-  toggleNotifications(): void {
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    if (this.isNotificationOpen()) {
+      this.isNotificationOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isNotificationOpen()) {
+      this.isNotificationOpen.set(false);
+    }
+  }
+
+  toggleNotifications(event?: Event): void {
+    event?.stopPropagation();
     const nextState = !this.isNotificationOpen();
     this.isNotificationOpen.set(nextState);
     if (nextState && this.auth.currentUser()?.companyId) {

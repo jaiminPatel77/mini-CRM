@@ -8,6 +8,7 @@ public interface ILeadService
     Task<LeadDto?> GetLeadByIdAsync(Guid leadId, CancellationToken ct = default);
     Task<LeadDto> CreateLeadAsync(CreateLeadRequest request, Guid? currentUserId, CancellationToken ct = default);
     Task<LeadDto> UpdateLeadAsync(Guid leadId, UpdateLeadRequest request, Guid? currentUserId, CancellationToken ct = default);
+    Task<LeadDto> UpdateLeadAssigneeAsync(Guid leadId, UpdateLeadAssigneeRequest request, Guid? currentUserId, CancellationToken ct = default);
     Task<LeadDto> UpdateLeadStatusAsync(Guid leadId, UpdateLeadStatusRequest request, Guid? currentUserId, CancellationToken ct = default);
 }
 

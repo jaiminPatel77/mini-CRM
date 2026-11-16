@@ -67,8 +67,7 @@ public static class CompanyEndpoints
 
         // 2. Company Employees
         var group = endpoints.MapGroup("/api/v1/company/employees")
-            .WithTags("Company Employees")
-            .RequireAuthorization("RequireCompanyAdmin");
+            .WithTags("Company Employees");
 
         group.MapGet("/", async (IEmployeeService employeeService, CancellationToken ct) =>
         {
@@ -76,6 +75,7 @@ public static class CompanyEndpoints
             return Results.Ok(employees);
         })
         .WithName("GetCompanyEmployees")
+        .RequireAuthorization("RequireCompanyMember")
         .Produces<IReadOnlyList<EmployeeDto>>(StatusCodes.Status200OK);
 
         group.MapPost("/", async (
@@ -97,6 +97,7 @@ public static class CompanyEndpoints
             }
         })
         .WithName("CreateCompanyEmployee")
+        .RequireAuthorization("RequireCompanyAdmin")
         .Produces<EmployeeDto>(StatusCodes.Status201Created)
         .ProducesProblem(StatusCodes.Status400BadRequest);
 
@@ -125,6 +126,7 @@ public static class CompanyEndpoints
             }
         })
         .WithName("UpdateEmployeeStatus")
+        .RequireAuthorization("RequireCompanyAdmin")
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status400BadRequest);

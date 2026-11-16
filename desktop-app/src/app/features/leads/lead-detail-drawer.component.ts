@@ -1,7 +1,9 @@
 import { CommonModule } from '@angular/common';
 import {
   Component,
+  computed,
   EventEmitter,
+  HostListener,
   inject,
   Input,
   OnChanges,
@@ -13,6 +15,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
+import { EmployeeDto } from '../../core/models/auth.models';
 import {
   ActivityActionType,
   CommentDto,
@@ -21,7 +24,10 @@ import {
   LeadDto,
   LeadStatus,
   MessageDto,
+  normalizeLeadStatus,
 } from '../../core/models/leads.models';
+import { AuthService } from '../../core/services/auth.service';
+import { CompanyEmployeeService } from '../../core/services/company-employee.service';
 import { LeadsService } from '../../core/services/leads.service';
 import { SignalRService } from '../../core/services/signalr.service';
 
@@ -31,24 +37,65 @@ import { SignalRService } from '../../core/services/signalr.service';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="drawer-backdrop" (click)="close()">
-      <div class="drawer-panel" (click)="$event.stopPropagation()">
+      <div class="drawer-panel" (click)="onPanelClick($event); $event.stopPropagation()">
         <!-- Drawer Header -->
         <div class="drawer-header">
           <div class="header-main">
             <div class="flex items-center gap-3">
               <h2 class="drawer-title">{{ lead.customerName }}</h2>
-              <div class="relative status-select-wrap">
-                <select
-                  [ngModel]="lead.status"
-                  (ngModelChange)="onStatusChange($event)"
-                  [disabled]="isUpdatingStatus()"
-                  class="status-select font-semibold rounded-full px-3 py-1 text-xs border"
+              <!-- Custom Accessible Status Dropdown -->
+              <div class="relative status-dropdown-container">
+                <button
+                  type="button"
+                  class="status-pill-trigger font-semibold rounded-full px-3 py-1 text-xs border flex items-center gap-1.5 transition-all shadow-2xs"
                   [ngClass]="getStatusConfig(lead.status).badgeClass"
+                  [disabled]="isUpdatingStatus()"
+                  (click)="toggleStatusDropdown($event)"
+                  [attr.aria-expanded]="isStatusOpen()"
+                  aria-haspopup="listbox"
+                  aria-label="Lead Status"
                 >
-                  @for (opt of statusOptions; track opt.value) {
-                    <option [value]="opt.value">{{ opt.label }}</option>
+                  <span class="status-dot-sm rounded-full" [ngClass]="getStatusConfig(lead.status).dotClass"></span>
+                  <span class="status-label">{{ getStatusConfig(lead.status).label }}</span>
+                  @if (isUpdatingStatus()) {
+                    <span class="animate-spin text-[10px]">&#9696;</span>
+                  } @else {
+                    <svg class="w-3 h-3 text-current opacity-70 transition-transform" [class.rotate-180]="isStatusOpen()" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                    </svg>
                   }
-                </select>
+                </button>
+
+                <!-- Floating Popover Menu -->
+                @if (isStatusOpen()) {
+                  <div
+                    class="status-dropdown-menu"
+                    role="listbox"
+                    (click)="$event.stopPropagation()"
+                  >
+                    <div class="menu-label">Change Status</div>
+                    @for (opt of statusOptions; track opt.value) {
+                      <button
+                        type="button"
+                        role="option"
+                        [attr.aria-selected]="normalizeStatus(lead.status) === opt.value"
+                        class="status-option-item"
+                        [class.active]="normalizeStatus(lead.status) === opt.value"
+                        (click)="selectStatus(opt.value)"
+                      >
+                        <span class="option-left">
+                          <span class="status-dot-md rounded-full" [ngClass]="opt.dotClass"></span>
+                          <span class="option-text">{{ opt.label }}</span>
+                        </span>
+                        @if (normalizeStatus(lead.status) === opt.value) {
+                          <svg class="check-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                          </svg>
+                        }
+                      </button>
+                    }
+                  </div>
+                }
               </div>
             </div>
             <div class="header-meta">
@@ -129,9 +176,125 @@ import { SignalRService } from '../../core/services/signalr.service';
                     <dt>Phone Number</dt>
                     <dd>{{ lead.phoneNumber ?? '—' }}</dd>
                   </div>
-                  <div>
+                  <!-- Jira-Style Assigned To Control -->
+                  <div class="assignee-grid-cell">
                     <dt>Assigned To</dt>
-                    <dd>{{ lead.assignedToUserName ?? 'Unassigned' }}</dd>
+                    <dd class="relative assignee-control-wrap">
+                      <button
+                        type="button"
+                        class="assignee-pill-trigger"
+                        [class.unassigned]="!lead.assignedToUserId"
+                        [disabled]="isUpdatingAssignee()"
+                        (click)="toggleAssigneeDropdown($event)"
+                        [attr.aria-expanded]="isAssigneeOpen()"
+                        aria-haspopup="listbox"
+                        title="Click to assign lead"
+                      >
+                        @if (lead.assignedToUserId) {
+                          <div class="assignee-avatar member-avatar">
+                            {{ getInitials(lead.assignedToUserName) }}
+                          </div>
+                          <span class="assignee-name">{{ lead.assignedToUserName }}</span>
+                        } @else {
+                          <div class="assignee-avatar unassigned-icon">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                          </div>
+                          <span class="assignee-name unassigned-text">Unassigned</span>
+                        }
+                        @if (isUpdatingAssignee()) {
+                          <span class="animate-spin text-xs text-slate-400 ml-1">&#9696;</span>
+                        } @else {
+                          <svg class="chevron-icon" [class.rotate-180]="isAssigneeOpen()" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        }
+                      </button>
+
+                      <!-- Floating Searchable Popover -->
+                      @if (isAssigneeOpen()) {
+                        <div class="assignee-dropdown-menu" (click)="$event.stopPropagation()">
+                          <!-- Search Box -->
+                          <div class="assignee-search-box">
+                            <svg class="search-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            <input
+                              type="text"
+                              [(ngModel)]="assigneeSearchQuery"
+                              placeholder="Search team member..."
+                              class="assignee-search-input"
+                              autofocus
+                            />
+                            @if (assigneeSearchQuery) {
+                              <button class="clear-search-btn" (click)="assigneeSearchQuery = ''">&times;</button>
+                            }
+                          </div>
+
+                          <!-- Quick Actions Bar -->
+                          <div class="assignee-actions-bar">
+                            <button
+                              type="button"
+                              class="assignee-item unassign-item"
+                              [class.active]="!lead.assignedToUserId"
+                              (click)="selectAssignee(null)"
+                            >
+                              <div class="assignee-avatar unassigned-icon">&minus;</div>
+                              <span class="item-name">Unassigned</span>
+                              @if (!lead.assignedToUserId) {
+                                <svg class="check-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                                </svg>
+                              }
+                            </button>
+
+                            @if (canAssignToMe()) {
+                              <button
+                                type="button"
+                                class="assign-me-btn"
+                                (click)="assignToMe()"
+                              >
+                                Assign to me
+                              </button>
+                            }
+                          </div>
+
+                          <div class="section-divider">Team Members ({{ filteredAssignees().length }})</div>
+
+                          <!-- Members List -->
+                          <div class="assignee-list-scroll">
+                            @if (isLoadingEmployees()) {
+                              <div class="assignee-loading">Loading members...</div>
+                            } @else if (filteredAssignees().length === 0) {
+                              <div class="assignee-empty">No team members found</div>
+                            } @else {
+                              @for (emp of filteredAssignees(); track (emp.userId || emp.id)) {
+                                <button
+                                  type="button"
+                                  class="assignee-item"
+                                  [class.active]="lead.assignedToUserId === (emp.userId || emp.id)"
+                                  (click)="selectAssignee(emp)"
+                                >
+                                  <div class="assignee-avatar member-avatar">
+                                    {{ getInitials(emp.fullName) }}
+                                  </div>
+                                  <div class="member-meta">
+                                    <span class="item-name">{{ emp.fullName }}</span>
+                                    <span class="item-role">{{ emp.role }}</span>
+                                  </div>
+                                  @if (lead.assignedToUserId === (emp.userId || emp.id)) {
+                                    <svg class="check-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                                    </svg>
+                                  }
+                                </button>
+                              }
+                            }
+                          </div>
+                        </div>
+                      }
+                    </dd>
                   </div>
                   <div>
                     <dt>Lead Source</dt>
@@ -164,7 +327,7 @@ import { SignalRService } from '../../core/services/signalr.service';
             </div>
           }
 
-          <!-- Internal Comments Tab (Visually inspired by Internal Comment.jpg reference) -->
+          <!-- Internal Comments Tab -->
           @if (activeTab() === 'comments') {
             <div class="comments-section">
               <div class="privacy-banner">
@@ -220,7 +383,7 @@ import { SignalRService } from '../../core/services/signalr.service';
             </div>
           }
 
-          <!-- Activity History Tab (Visually inspired by Activity History.jpg reference) -->
+          <!-- Activity History Tab -->
           @if (activeTab() === 'activities') {
             <div class="timeline-container">
               @if (isLoadingActivities()) {
@@ -311,7 +474,9 @@ import { SignalRService } from '../../core/services/signalr.service';
 })
 export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
   private readonly leadsService = inject(LeadsService);
+  private readonly employeeService = inject(CompanyEmployeeService);
   private readonly signalR = inject(SignalRService);
+  readonly auth = inject(AuthService);
 
   private readonly subs: Subscription[] = [];
 
@@ -328,8 +493,18 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
   readonly isLoadingMessages = signal(false);
   readonly isLoadingComments = signal(false);
   readonly isUpdatingStatus = signal(false);
+  readonly isUpdatingAssignee = signal(false);
   readonly isSubmittingComment = signal(false);
   readonly conflictError = signal<string | null>(null);
+
+  // Status popover state
+  readonly isStatusOpen = signal(false);
+
+  // Assignee popover state
+  readonly isAssigneeOpen = signal(false);
+  readonly employees = signal<EmployeeDto[]>([]);
+  readonly isLoadingEmployees = signal(false);
+  assigneeSearchQuery = '';
 
   // New comment input
   newCommentText = '';
@@ -341,13 +516,40 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
   editPhone = '';
 
   readonly statusOptions = [
-    { value: LeadStatus.New, label: 'New' },
-    { value: LeadStatus.Interested, label: 'Interested' },
-    { value: LeadStatus.Contacted, label: 'Contacted' },
-    { value: LeadStatus.FollowUp, label: 'Follow-up' },
-    { value: LeadStatus.Converted, label: 'Converted' },
-    { value: LeadStatus.NotInterested, label: 'Not Interested' },
+    { value: LeadStatus.New, label: 'New', dotClass: 'bg-sky-500' },
+    { value: LeadStatus.Interested, label: 'Interested', dotClass: 'bg-indigo-500' },
+    { value: LeadStatus.Contacted, label: 'Contacted', dotClass: 'bg-amber-500' },
+    { value: LeadStatus.FollowUp, label: 'Follow-up', dotClass: 'bg-purple-500' },
+    { value: LeadStatus.Converted, label: 'Converted', dotClass: 'bg-emerald-500' },
+    { value: LeadStatus.NotInterested, label: 'Not Interested', dotClass: 'bg-slate-400' },
   ];
+
+  onPanelClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      !target.closest('.status-dropdown-container') &&
+      !target.closest('.assignee-control-wrap')
+    ) {
+      this.closeAllDropdowns();
+    }
+  }
+
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    this.closeAllDropdowns();
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isStatusOpen() || this.isAssigneeOpen()) {
+      this.closeAllDropdowns();
+    } else if (this.showEditModal()) {
+      this.closeEditModal();
+    } else {
+      this.close();
+    }
+  }
 
   ngOnInit(): void {
     // 1. Live status update
@@ -360,7 +562,16 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
       }),
     );
 
-    // 2. Live activity addition (prepends to timeline without full refresh)
+    // 2. Live lead general update (including assignment)
+    this.subs.push(
+      this.signalR.leadUpdated$.subscribe((updated) => {
+        if (this.lead && updated.id === this.lead.id) {
+          this.lead = { ...this.lead, ...updated };
+        }
+      }),
+    );
+
+    // 3. Live activity addition (prepends to timeline without full refresh)
     this.subs.push(
       this.signalR.leadActivityAdded$.subscribe((act) => {
         if (this.lead && act.leadId === this.lead.id) {
@@ -372,7 +583,7 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
       }),
     );
 
-    // 3. Live internal comment addition
+    // 4. Live internal comment addition
     this.subs.push(
       this.signalR.leadCommentAdded$.subscribe((comm) => {
         if (this.lead && comm.leadId === this.lead.id) {
@@ -384,7 +595,7 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
       }),
     );
 
-    // 4. Live WhatsApp message received
+    // 5. Live WhatsApp message received
     this.subs.push(
       this.signalR.messageReceived$.subscribe((msg) => {
         if (this.lead && msg.leadId === this.lead.id) {
@@ -405,6 +616,7 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['lead'] && this.lead) {
+      this.closeAllDropdowns();
       this.conflictError.set(null);
       void this.loadActivities();
       void this.loadMessages();
@@ -412,8 +624,36 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  getStatusConfig(status: LeadStatus) {
-    return LEAD_STATUS_CONFIG[status] ?? LEAD_STATUS_CONFIG[LeadStatus.New];
+  closeAllDropdowns(): void {
+    this.isStatusOpen.set(false);
+    this.isAssigneeOpen.set(false);
+  }
+
+  toggleStatusDropdown(event: Event): void {
+    event.stopPropagation();
+    const next = !this.isStatusOpen();
+    this.isStatusOpen.set(next);
+    this.isAssigneeOpen.set(false);
+  }
+
+  toggleAssigneeDropdown(event: Event): void {
+    event.stopPropagation();
+    const next = !this.isAssigneeOpen();
+    this.isAssigneeOpen.set(next);
+    this.isStatusOpen.set(false);
+    this.assigneeSearchQuery = '';
+    if (next && this.employees().length === 0) {
+      void this.loadEmployees();
+    }
+  }
+
+  normalizeStatus(status: unknown): LeadStatus {
+    return normalizeLeadStatus(status);
+  }
+
+  getStatusConfig(status: unknown) {
+    const normalized = normalizeLeadStatus(status);
+    return LEAD_STATUS_CONFIG[normalized] ?? LEAD_STATUS_CONFIG[LeadStatus.New];
   }
 
   getSourceLabel(source: number): string {
@@ -461,6 +701,130 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
         return 'comment';
       default:
         return '';
+    }
+  }
+
+  getInitials(name?: string | null): string {
+    if (!name || !name.trim()) return 'U';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+
+  async loadEmployees(): Promise<void> {
+    this.isLoadingEmployees.set(true);
+    try {
+      const list = await this.employeeService.getEmployees();
+      this.employees.set(list.filter((e) => e.isActive));
+    } catch {
+      this.employees.set([]);
+    } finally {
+      this.isLoadingEmployees.set(false);
+    }
+  }
+
+  filteredAssignees(): EmployeeDto[] {
+    const q = this.assigneeSearchQuery.trim().toLowerCase();
+    const list = this.employees();
+    if (!q) return list;
+    return list.filter(
+      (e) =>
+        e.fullName.toLowerCase().includes(q) ||
+        e.email.toLowerCase().includes(q) ||
+        (e.role && String(e.role).toLowerCase().includes(q)),
+    );
+  }
+
+  canAssignToMe(): boolean {
+    const curUser = this.auth.currentUser();
+    if (!curUser) return false;
+    const curId = curUser.userId || curUser.id;
+    return Boolean(curId && this.lead.assignedToUserId !== curId);
+  }
+
+  assignToMe(): void {
+    const curUser = this.auth.currentUser();
+    if (!curUser) return;
+    const empMatch = this.employees().find(
+      (e) => (e.userId || e.id) === (curUser.userId || curUser.id),
+    );
+    if (empMatch) {
+      void this.selectAssignee(empMatch);
+    } else {
+      void this.selectAssignee({
+        userId: curUser.userId || curUser.id,
+        id: curUser.userId || curUser.id,
+        fullName: curUser.fullName || 'Me',
+        email: curUser.email || '',
+        role: curUser.role || 'Employee',
+        isActive: true,
+      });
+    }
+  }
+
+  async onStatusChange(newStatus: number | string): Promise<void> {
+    const targetStatus = normalizeLeadStatus(newStatus);
+    await this.selectStatus(targetStatus);
+  }
+
+  async selectStatus(targetStatus: LeadStatus): Promise<void> {
+    this.isStatusOpen.set(false);
+    if (targetStatus === this.normalizeStatus(this.lead.status)) return;
+
+    this.isUpdatingStatus.set(true);
+    this.conflictError.set(null);
+
+    try {
+      const updated = await this.leadsService.updateLeadStatus(this.lead.id, {
+        targetStatus,
+        expectedVersion: this.lead.version,
+        source: 'Detail',
+      });
+      this.lead = updated;
+      this.leadUpdated.emit(updated);
+      await this.loadActivities();
+    } catch (err: unknown) {
+      const error = err as { status?: number; error?: { message?: string } };
+      if (error?.status === 409) {
+        this.conflictError.set(
+          error?.error?.message ??
+            'This lead was modified by another user. Click "Reload Lead" to see the latest version.',
+        );
+      }
+    } finally {
+      this.isUpdatingStatus.set(false);
+    }
+  }
+
+  async selectAssignee(emp: EmployeeDto | null): Promise<void> {
+    this.isAssigneeOpen.set(false);
+    this.assigneeSearchQuery = '';
+    const targetUserId = emp ? emp.userId || emp.id || null : null;
+    if (targetUserId === this.lead.assignedToUserId) return;
+
+    this.isUpdatingAssignee.set(true);
+    this.conflictError.set(null);
+
+    try {
+      const updated = await this.leadsService.updateLeadAssignee(this.lead.id, {
+        assignedToUserId: targetUserId,
+        expectedVersion: this.lead.version,
+      });
+      this.lead = updated;
+      this.leadUpdated.emit(updated);
+      await this.loadActivities();
+    } catch (err: unknown) {
+      const error = err as { status?: number; error?: { message?: string } };
+      if (error?.status === 409) {
+        this.conflictError.set(
+          error?.error?.message ??
+            'This lead was modified concurrently. Click "Reload Lead" to see the latest version.',
+        );
+      }
+    } finally {
+      this.isUpdatingAssignee.set(false);
     }
   }
 
@@ -519,35 +883,6 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  async onStatusChange(newStatus: number | string): Promise<void> {
-    const targetStatus = Number(newStatus) as LeadStatus;
-    if (targetStatus === this.lead.status) return;
-
-    this.isUpdatingStatus.set(true);
-    this.conflictError.set(null);
-
-    try {
-      const updated = await this.leadsService.updateLeadStatus(this.lead.id, {
-        targetStatus,
-        expectedVersion: this.lead.version,
-        source: 'Detail',
-      });
-      this.lead = updated;
-      this.leadUpdated.emit(updated);
-      await this.loadActivities();
-    } catch (err: unknown) {
-      const error = err as { status?: number; error?: { message?: string } };
-      if (error?.status === 409) {
-        this.conflictError.set(
-          error?.error?.message ??
-            'This lead was modified by another user. Click "Reload Lead" to see the latest version.',
-        );
-      }
-    } finally {
-      this.isUpdatingStatus.set(false);
-    }
-  }
-
   async reloadLead(): Promise<void> {
     try {
       const refreshed = await this.leadsService.getLeadById(this.lead.id);
@@ -599,6 +934,7 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   close(): void {
+    this.closeAllDropdowns();
     this.closed.emit();
   }
 }

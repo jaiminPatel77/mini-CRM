@@ -333,6 +333,87 @@ public class LeadService : ILeadService
         return updatedDto;
     }
 
+    public async Task<LeadDto> UpdateLeadAssigneeAsync(
+        Guid leadId,
+        UpdateLeadAssigneeRequest request,
+        Guid? currentUserId,
+        CancellationToken ct = default)
+    {
+        EnsureTenantContext();
+
+        var lead = await _db.Leads
+            .Include(l => l.AssignedToUser)
+            .FirstOrDefaultAsync(l => l.LeadId == leadId, ct);
+
+        if (lead == null)
+        {
+            throw new KeyNotFoundException($"Lead with ID '{leadId}' was not found.");
+        }
+
+        if (lead.Version != request.ExpectedVersion)
+        {
+            throw new ConcurrencyConflictException(lead.LeadId, request.ExpectedVersion, lead.Version);
+        }
+
+        if (request.AssignedToUserId != lead.AssignedToUserId)
+        {
+            if (request.AssignedToUserId.HasValue)
+            {
+                var isMember = await _db.CompanyUsers.AnyAsync(cu =>
+                    cu.CompanyId == _tenantContext.CurrentCompanyId!.Value &&
+                    cu.UserId == request.AssignedToUserId.Value &&
+                    cu.IsActive, ct);
+
+                if (!isMember)
+                {
+                    throw new InvalidOperationException("The assigned user is not an active member of this company.");
+                }
+            }
+
+            var oldAssigneeName = lead.AssignedToUser?.FullName;
+            string? newAssigneeName = null;
+            if (request.AssignedToUserId.HasValue)
+            {
+                var newUser = await _db.Users.FindAsync([request.AssignedToUserId.Value], ct);
+                newAssigneeName = newUser?.FullName;
+            }
+
+            await _activityService.LogActivityAsync(
+                lead.LeadId,
+                ActivityActionType.Assigned,
+                oldValue: oldAssigneeName,
+                newValue: newAssigneeName,
+                actorUserId: currentUserId,
+                ct: ct);
+
+            lead.AssignedToUserId = request.AssignedToUserId;
+            lead.Version++;
+            lead.UpdatedAt = DateTime.UtcNow;
+
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new ConcurrencyConflictException(lead.LeadId, request.ExpectedVersion, lead.Version);
+            }
+
+            var updatedDto = (await GetLeadByIdAsync(lead.LeadId, ct))!;
+            await _notificationService.PublishLeadUpdatedAsync(lead.CompanyId, updatedDto, ct);
+
+            var latestActivities = await _activityService.GetActivitiesByLeadIdAsync(lead.LeadId, 1, ct);
+            if (latestActivities.Count > 0)
+            {
+                await _notificationService.PublishLeadActivityAddedAsync(lead.CompanyId, latestActivities[0], ct);
+            }
+
+            return updatedDto;
+        }
+
+        return (await GetLeadByIdAsync(lead.LeadId, ct))!;
+    }
+
     public async Task<LeadDto> UpdateLeadStatusAsync(
         Guid leadId,
         UpdateLeadStatusRequest request,
