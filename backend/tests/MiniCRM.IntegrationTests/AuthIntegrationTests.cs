@@ -132,8 +132,16 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 
         Assert.Equal("Employee", empJson.GetProperty("user").GetProperty("role").GetString());
 
-        // 6. Employee tries to access admin-only endpoint -> must receive 403 Forbidden
-        var forbiddenReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/company/employees");
+        // 6. Employee tries to access admin-only endpoint (e.g. creating employee) -> must receive 403 Forbidden
+        var forbiddenReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/company/employees")
+        {
+            Content = JsonContent.Create(new
+            {
+                email = "unauthorized@test.com",
+                fullName = "Unauthorized Employee",
+                password = "Password123!"
+            })
+        };
         forbiddenReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", empToken);
         var forbiddenRes = await _client.SendAsync(forbiddenReq);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenRes.StatusCode);
