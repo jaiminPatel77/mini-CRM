@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, firstValueFrom, of, timeout } from 'rxjs';
+import { environment } from '../../../environments/environment';
 
 export interface ApiVersionInfo {
   readonly apiVersion: string;
@@ -14,7 +15,7 @@ export type ApiConnectionState = 'checking' | 'online' | 'offline';
 @Injectable({ providedIn: 'root' })
 export class ApiHealthService {
   private readonly http = inject(HttpClient);
-  readonly apiBaseUrl = 'http://localhost:5000';
+  readonly apiBaseUrl = environment.apiBaseUrl;
 
   readonly connectionState = signal<ApiConnectionState>('checking');
   readonly versionInfo = signal<ApiVersionInfo | null>(null);

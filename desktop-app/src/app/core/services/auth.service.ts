@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, firstValueFrom, of } from 'rxjs';
 import { AuthResponseDto, UserDto } from '../models/auth.models';
 import { ElectronBridgeService } from './electron-bridge.service';
+import { environment } from '../../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -11,7 +12,7 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly bridge = inject(ElectronBridgeService);
 
-  readonly apiBaseUrl = 'http://localhost:5000';
+  readonly apiBaseUrl = environment.apiBaseUrl;
 
   readonly currentUser = signal<UserDto | null>(null);
   readonly accessToken = signal<string | null>(null);

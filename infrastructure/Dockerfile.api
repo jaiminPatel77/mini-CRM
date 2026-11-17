@@ -1,6 +1,13 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+# ==============================================================================
+# Mini CRM API — Multi-Architecture Production Dockerfile (Linux AMD64 / ARM64)
+# Compatible with Oracle Cloud Ubuntu ARM64 (Ampere A1) and Render
+# ==============================================================================
+
+# Build Stage
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /app
 
+# Copy solution and project definitions for efficient layer caching
 COPY backend/MiniCRM.slnx ./backend/
 COPY backend/src/MiniCRM.Domain/*.csproj ./backend/src/MiniCRM.Domain/
 COPY backend/src/MiniCRM.Application/*.csproj ./backend/src/MiniCRM.Application/
@@ -9,15 +16,31 @@ COPY backend/src/MiniCRM.Api/*.csproj ./backend/src/MiniCRM.Api/
 COPY backend/tests/MiniCRM.UnitTests/*.csproj ./backend/tests/MiniCRM.UnitTests/
 COPY backend/tests/MiniCRM.IntegrationTests/*.csproj ./backend/tests/MiniCRM.IntegrationTests/
 
+# Restore dependencies
 RUN dotnet restore backend/MiniCRM.slnx
 
+# Copy complete backend source code
 COPY backend/ ./backend/
-RUN dotnet publish backend/src/MiniCRM.Api/MiniCRM.Api.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
+# Publish Release build
+RUN dotnet publish backend/src/MiniCRM.Api/MiniCRM.Api.csproj \
+    -c Release \
+    -o /app/publish \
+    --no-restore
+
+# Runtime Stage
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+
+# Expose standard unprivileged container port
 EXPOSE 8080
 ENV ASPNETCORE_URLS=http://+:8080
-COPY --from=build /app/publish ./
-ENTRYPOINT ["dotnet", "MiniCRM.Api.dll"]
+ENV DOTNET_EnableDiagnostics=0
 
+# Run as non-root user (built into official .NET images) for container security
+USER $APP_UID
+
+COPY --from=build /app/publish ./
+
+# Entrypoint starts ASP.NET Core Minimal API
+ENTRYPOINT ["dotnet", "MiniCRM.Api.dll"]

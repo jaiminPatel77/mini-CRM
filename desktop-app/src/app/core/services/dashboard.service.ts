@@ -8,14 +8,15 @@ import {
   RecentActivityDto,
   RecentLeadDto,
 } from '../models/dashboard.models';
+import { environment } from '../../../environments/environment';
 
 @Injectable({
   providedIn: 'root',
 })
 export class DashboardService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = 'http://localhost:5000/api/v1/dashboard';
-  private readonly platformBaseUrl = 'http://localhost:5000/api/v1/platform';
+  private readonly baseUrl = `${environment.apiBaseUrl}/api/v1/dashboard`;
+  private readonly platformBaseUrl = `${environment.apiBaseUrl}/api/v1/platform`;
 
   getSummary(assignedOnly: boolean = false): Promise<DashboardSummaryDto> {
     const url = assignedOnly ? `${this.baseUrl}/summary?assignedOnly=true` : `${this.baseUrl}/summary`;

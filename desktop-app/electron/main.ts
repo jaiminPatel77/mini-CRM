@@ -83,7 +83,7 @@ function configureSessionSecurity(): void {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self' data:",
-    "connect-src 'self' http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*",
+    "connect-src 'self' http://localhost:* https://localhost:* ws://localhost:* wss://localhost:* https: wss:",
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
