@@ -13,6 +13,6 @@ public interface ICrmNotificationService
     Task PublishLeadActivityAddedAsync(Guid companyId, LeadActivityDto activity, CancellationToken cancellationToken = default);
     Task PublishLeadCommentAddedAsync(Guid companyId, CommentDto comment, CancellationToken cancellationToken = default);
     Task PublishMessageReceivedAsync(Guid companyId, MessageDto message, CancellationToken cancellationToken = default);
-    Task PublishAnnouncementNotificationAsync(Guid companyId, NotificationDto notification, CancellationToken cancellationToken = default);
+    Task PublishAnnouncementNotificationAsync(Guid companyId, Guid userId, NotificationDto notification, CancellationToken cancellationToken = default);
 }
 

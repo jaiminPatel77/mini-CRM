@@ -58,6 +58,8 @@ public class AuthService : IAuthService
         {
             var activeMemberships = user.CompanyUsers
                 .Where(cu => cu.IsActive && cu.Company != null && cu.Company.Status == CompanyStatus.Active)
+                // Deterministic default: the user's original (earliest joined) company wins.
+                .OrderBy(cu => cu.JoinedAt)
                 .ToList();
 
             if (activeMemberships.Count == 0)

@@ -1,9 +1,19 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using MiniCRM.Application.Common.Interfaces;
 
 namespace MiniCRM.Api.Hubs;
 
+/// <summary>
+/// Real-time hub. Every connection is placed in tenant-scoped groups derived from signed JWT claims only:
+/// <list type="bullet">
+///   <item><c>company_{id}</c> — every member of the company.</item>
+///   <item><c>company_{id}_admins</c> — Company Admins (receive every lead event of the company).</item>
+///   <item><c>company_{id}_user_{userId}</c> — a single user inside that company (assigned-lead events, notifications).</item>
+/// </list>
+/// Clients cannot join groups themselves (the hub exposes no join methods).
+/// </summary>
 [Authorize(Policy = "RequireCompanyMember")]
 public class CrmHub : Hub<ICrmHubClient>
 {
@@ -16,6 +26,10 @@ public class CrmHub : Hub<ICrmHubClient>
 
     public static string GetCompanyGroupName(Guid companyId) => $"company_{companyId:N}";
 
+    public static string GetCompanyAdminsGroupName(Guid companyId) => $"company_{companyId:N}_admins";
+
+    public static string GetCompanyUserGroupName(Guid companyId, Guid userId) => $"company_{companyId:N}_user_{userId:N}";
+
     public override async Task OnConnectedAsync()
     {
         var companyIdClaim = Context.User?.FindFirst("company_id")?.Value;
@@ -26,28 +40,34 @@ public class CrmHub : Hub<ICrmHubClient>
             return;
         }
 
-        var groupName = GetCompanyGroupName(companyId);
-        await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+        var userIdClaim = Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? Context.User?.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(userIdClaim, out var userId) || userId == Guid.Empty)
+        {
+            _logger.LogWarning("Rejecting SignalR connection {ConnectionId}: missing or invalid user id claim", Context.ConnectionId);
+            Context.Abort();
+            return;
+        }
 
-        _logger.LogInformation("SignalR client {ConnectionId} (User {UserId}) joined company group {GroupName}",
-            Context.ConnectionId, Context.UserIdentifier, groupName);
+        await Groups.AddToGroupAsync(Context.ConnectionId, GetCompanyGroupName(companyId));
+        await Groups.AddToGroupAsync(Context.ConnectionId, GetCompanyUserGroupName(companyId, userId));
+
+        var isAdmin = Context.User!.IsInRole("CompanyAdmin");
+        if (isAdmin)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, GetCompanyAdminsGroupName(companyId));
+        }
+
+        _logger.LogInformation("SignalR client {ConnectionId} (User {UserId}, Admin={IsAdmin}) joined company {CompanyId} groups",
+            Context.ConnectionId, userId, isAdmin, companyId);
 
         await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        var companyIdClaim = Context.User?.FindFirst("company_id")?.Value;
-        if (!string.IsNullOrWhiteSpace(companyIdClaim) && Guid.TryParse(companyIdClaim, out var companyId))
-        {
-            var groupName = GetCompanyGroupName(companyId);
-            await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
-
-            _logger.LogInformation("SignalR client {ConnectionId} left company group {GroupName}",
-                Context.ConnectionId, groupName);
-        }
-
+        // SignalR removes a connection from all of its groups automatically on disconnect.
+        _logger.LogInformation("SignalR client {ConnectionId} disconnected", Context.ConnectionId);
         await base.OnDisconnectedAsync(exception);
     }
 }
-

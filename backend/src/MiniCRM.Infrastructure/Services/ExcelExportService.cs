@@ -18,6 +18,12 @@ public class ExcelExportService : IExcelExportService
 
     public async Task<byte[]> ExportLeadsToExcelAsync(ExportLeadsRequest request, CancellationToken ct = default)
     {
+        // Fail closed: without a tenant the EF query filter is disabled and every company's leads would be exported.
+        if (!_db.HasTenant)
+        {
+            throw new InvalidOperationException("Lead export requires an active company tenant context.");
+        }
+
         IQueryable<Lead> query = _db.Leads
             .AsNoTracking()
             .Include(l => l.AssignedToUser);

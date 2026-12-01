@@ -23,23 +23,49 @@ public class WhatsAppAccountService : IWhatsAppAccountService
         var companyId = _tenantContext.CurrentCompanyId
             ?? throw new InvalidOperationException("Active company tenant is required to register a WhatsApp account.");
 
+        var phoneNumberId = request.PhoneNumberId?.Trim();
+        var wabaId = request.WabaId?.Trim();
+        var displayName = request.DisplayName?.Trim();
+        var displayPhoneNumber = request.DisplayPhoneNumber?.Trim();
+
+        if (string.IsNullOrWhiteSpace(phoneNumberId) || phoneNumberId.Length > 50)
+        {
+            throw new InvalidOperationException("Phone Number ID is required (max 50 characters).");
+        }
+
+        if (string.IsNullOrWhiteSpace(wabaId) || wabaId.Length > 50)
+        {
+            throw new InvalidOperationException("WhatsApp Business Account (WABA) ID is required (max 50 characters).");
+        }
+
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 100)
+        {
+            throw new InvalidOperationException("Display name is required (max 100 characters).");
+        }
+
+        if (string.IsNullOrWhiteSpace(displayPhoneNumber) || displayPhoneNumber.Length > 50)
+        {
+            throw new InvalidOperationException("Display phone number is required (max 50 characters).");
+        }
+
+        // PhoneNumberId is globally unique: it is the key that routes inbound webhooks to a tenant.
         var existing = await _db.WhatsAppAccounts
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(w => w.PhoneNumberId == request.PhoneNumberId, ct);
+            .AnyAsync(w => w.PhoneNumberId == phoneNumberId, ct);
 
-        if (existing != null)
+        if (existing)
         {
-            throw new InvalidOperationException($"A WhatsApp account with PhoneNumberId '{request.PhoneNumberId}' is already registered.");
+            throw new InvalidOperationException($"A WhatsApp account with PhoneNumberId '{phoneNumberId}' is already registered.");
         }
 
         var account = new WhatsAppAccount
         {
             WhatsAppAccountId = Guid.NewGuid(),
             CompanyId = companyId,
-            PhoneNumberId = request.PhoneNumberId.Trim(),
-            WabaId = request.WabaId.Trim(),
-            DisplayName = request.DisplayName.Trim(),
-            DisplayPhoneNumber = request.DisplayPhoneNumber.Trim(),
+            PhoneNumberId = phoneNumberId,
+            WabaId = wabaId,
+            DisplayName = displayName,
+            DisplayPhoneNumber = displayPhoneNumber,
             Status = WhatsAppAccountStatus.Active,
             AccessTokenEncrypted = request.AccessToken,
             CreatedAt = DateTime.UtcNow

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MiniCRM.Application.Common.Interfaces;
+using MiniCRM.Application.Common.Security;
 using MiniCRM.Application.Employees.Models;
 using MiniCRM.Domain.Entities;
 using MiniCRM.Domain.Enums;
@@ -55,6 +56,11 @@ public class EmployeeService : IEmployeeService
         User user;
         if (existingUser != null)
         {
+            if (existingUser.IsPlatformOwner)
+            {
+                throw new InvalidOperationException("This email address cannot be added to a company.");
+            }
+
             var alreadyMember = await _dbContext.CompanyUsers
                 .AnyAsync(cu => cu.CompanyId == activeCompanyId && cu.UserId == existingUser.UserId, ct);
 
@@ -67,6 +73,12 @@ public class EmployeeService : IEmployeeService
         }
         else
         {
+            var passwordError = PasswordPolicy.Validate(request.Password, normalizedEmail);
+            if (passwordError != null)
+            {
+                throw new InvalidOperationException(passwordError);
+            }
+
             user = new User
             {
                 UserId = Guid.NewGuid(),

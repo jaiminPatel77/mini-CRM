@@ -22,9 +22,13 @@ public class MessageService : IMessageService
         var messages = await _db.Messages
             .AsNoTracking()
             .Where(m => m.LeadId == leadId)
-            .OrderBy(m => m.ReceivedAt)
+            // Take the most recent N messages, then present them oldest-first for the conversation view.
+            // (Ordering ascending before Take would return the OLDEST N and hide every newer message.)
+            .OrderByDescending(m => m.ReceivedAt)
             .Take(limit)
             .ToListAsync(ct);
+
+        messages.Reverse();
 
         return messages.Select(m => new MessageDto(
             MessageId: m.MessageId,

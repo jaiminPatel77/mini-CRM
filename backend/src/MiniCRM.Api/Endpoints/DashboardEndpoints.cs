@@ -32,7 +32,7 @@ public static class DashboardEndpoints
             CancellationToken ct) =>
         {
             var userId = GetUserId(user);
-            var leads = await dashboardService.GetRecentLeadsAsync(limit ?? 10, assignedOnly ?? false, userId, ct);
+            var leads = await dashboardService.GetRecentLeadsAsync(Math.Clamp(limit ?? 10, 1, 100), assignedOnly ?? false, userId, ct);
             return Results.Ok(leads);
         });
 
@@ -42,7 +42,7 @@ public static class DashboardEndpoints
             IDashboardService dashboardService,
             CancellationToken ct) =>
         {
-            var activities = await dashboardService.GetRecentActivitiesAsync(limit ?? 15, ct);
+            var activities = await dashboardService.GetRecentActivitiesAsync(Math.Clamp(limit ?? 15, 1, 100), ct);
             return Results.Ok(activities);
         });
 

@@ -26,7 +26,7 @@ public class NoOpCrmNotificationService : ICrmNotificationService
     public Task PublishMessageReceivedAsync(Guid companyId, MessageDto message, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 
-    public Task PublishAnnouncementNotificationAsync(Guid companyId, NotificationDto notification, CancellationToken cancellationToken = default)
+    public Task PublishAnnouncementNotificationAsync(Guid companyId, Guid userId, NotificationDto notification, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 }
 

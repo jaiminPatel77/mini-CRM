@@ -23,7 +23,23 @@ export class AuthService {
   readonly isCompanyAdmin = computed(() => this.currentUser()?.role === 'CompanyAdmin' || this.currentUser()?.role === 'Admin');
   readonly isEmployee = computed(() => this.currentUser()?.role === 'Employee');
 
-  async initSession(): Promise<boolean> {
+  /**
+   * Refresh tokens are single-use (rotated on every refresh, and replaying a rotated token revokes
+   * ALL of the user's sessions server-side). Concurrent 401s therefore must share ONE refresh call.
+   */
+  private refreshInFlight: Promise<string | null> | null = null;
+  private initInFlight: Promise<boolean> | null = null;
+
+  initSession(): Promise<boolean> {
+    if (!this.initInFlight) {
+      this.initInFlight = this.doInitSession().finally(() => {
+        this.initInFlight = null;
+      });
+    }
+    return this.initInFlight;
+  }
+
+  private async doInitSession(): Promise<boolean> {
     try {
       const stored = await this.bridge.loadSession();
       if (!stored?.refreshToken) {
@@ -31,7 +47,7 @@ export class AuthService {
         return false;
       }
 
-      const refreshed = await this.refreshWithToken(stored.refreshToken);
+      const refreshed = await this.singleFlightRefresh(stored.refreshToken);
       this.isInitialized.set(true);
       return Boolean(refreshed);
     } catch {
@@ -68,14 +84,32 @@ export class AuthService {
     return normalizedUser;
   }
 
-  async refresh(): Promise<string | null> {
-    const stored = await this.bridge.loadSession();
-    if (!stored?.refreshToken) {
-      await this.clearLocalSession();
-      return null;
+  refresh(): Promise<string | null> {
+    if (this.refreshInFlight) {
+      return this.refreshInFlight;
     }
 
-    return this.refreshWithToken(stored.refreshToken);
+    this.refreshInFlight = (async () => {
+      const stored = await this.bridge.loadSession();
+      if (!stored?.refreshToken) {
+        await this.clearLocalSession();
+        return null;
+      }
+      return this.refreshWithToken(stored.refreshToken);
+    })().finally(() => {
+      this.refreshInFlight = null;
+    });
+
+    return this.refreshInFlight;
+  }
+
+  private singleFlightRefresh(token: string): Promise<string | null> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.refreshWithToken(token).finally(() => {
+        this.refreshInFlight = null;
+      });
+    }
+    return this.refreshInFlight;
   }
 
   private async refreshWithToken(token: string): Promise<string | null> {

@@ -121,10 +121,12 @@ public class AnnouncementServiceTests : IDisposable
         Assert.Equal(3, result.TotalDeliveredCount); // 3 active users across 2 companies
 
         // Verify SignalR was invoked
+        // Each recipient gets exactly one targeted push carrying its own persisted NotificationId
         _notificationMock.Verify(n => n.PublishAnnouncementNotificationAsync(
             It.IsAny<Guid>(),
-            It.Is<NotificationDto>(a => a.Title == "Global Update"),
-            It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+            It.IsAny<Guid>(),
+            It.Is<NotificationDto>(a => a.Title == "Global Update" && a.NotificationId != Guid.Empty),
+            It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 
     [Fact]

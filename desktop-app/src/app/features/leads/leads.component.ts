@@ -82,7 +82,7 @@ import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
         </div>
 
         <div class="filter-group">
-          <select [(ngModel)]="selectedStatus" (ngModelChange)="loadLeads()" class="filter-select">
+          <select [(ngModel)]="selectedStatus" (ngModelChange)="onSearchChange()" class="filter-select">
             <option [ngValue]="null">All Statuses</option>
             @for (opt of statusOptions; track opt.value) {
               <option [ngValue]="opt.value">{{ opt.label }}</option>

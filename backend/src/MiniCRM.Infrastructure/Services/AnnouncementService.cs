@@ -80,6 +80,7 @@ public class AnnouncementService : IAnnouncementService
         var eligibleUsers = await GetEligibleRecipientsAsync(targetCompanyIds, request.Audience, ct);
         var now = DateTime.UtcNow;
 
+        var createdNotifications = new List<UserNotification>(eligibleUsers.Count);
         foreach (var cu in eligibleUsers)
         {
             var notification = new UserNotification
@@ -93,24 +94,27 @@ public class AnnouncementService : IAnnouncementService
             };
 
             _dbContext.UserNotifications.Add(notification);
+            createdNotifications.Add(notification);
         }
 
         await _dbContext.SaveChangesAsync(ct);
 
-        // Broadcast SignalR notification event to each target company group
-        var notificationDto = new NotificationDto(
-            Guid.Empty,
-            announcement.AnnouncementId,
-            announcement.Title,
-            announcement.Body,
-            announcement.Priority,
-            false,
-            null,
-            now);
-
-        foreach (var companyId in targetCompanyIds)
+        // Push each recipient their own notification (real NotificationId so "mark as read" works),
+        // only to that user's connection group. Broadcasting to the whole company group would leak
+        // AdminOnly announcements to Employees (and vice versa).
+        foreach (var n in createdNotifications)
         {
-            await _notificationService.PublishAnnouncementNotificationAsync(companyId, notificationDto, ct);
+            var notificationDto = new NotificationDto(
+                n.NotificationId,
+                announcement.AnnouncementId,
+                announcement.Title,
+                announcement.Body,
+                announcement.Priority,
+                false,
+                null,
+                now);
+
+            await _notificationService.PublishAnnouncementNotificationAsync(n.CompanyId, n.UserId, notificationDto, ct);
         }
 
         return new AnnouncementDto(

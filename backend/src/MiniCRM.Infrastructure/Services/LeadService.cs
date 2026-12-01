@@ -140,10 +140,24 @@ public class LeadService : ILeadService
             ? null
             : request.PhoneNumber.Trim();
 
-        // Check phone uniqueness within tenant
+        // Employees can only own leads assigned to themselves: a lead they create is assigned to them.
+        var assignedToUserId = request.AssignedToUserId;
+        if (_tenantContext.RestrictedToUserId is Guid restrictedUserId)
+        {
+            if (assignedToUserId.HasValue && assignedToUserId.Value != restrictedUserId)
+            {
+                throw new UnauthorizedAccessException("Employees can only create leads assigned to themselves.");
+            }
+            assignedToUserId = restrictedUserId;
+        }
+
+        // Check phone uniqueness within the whole tenant (bypass the per-employee visibility filter,
+        // otherwise a duplicate owned by a colleague would hit the unique index and surface as a 500).
         if (normalizedPhone != null)
         {
-            var exists = await _db.Leads.AnyAsync(l => l.PhoneNumber == normalizedPhone, ct);
+            var exists = await _db.Leads
+                .IgnoreQueryFilters()
+                .AnyAsync(l => l.CompanyId == companyId && l.PhoneNumber == normalizedPhone, ct);
             if (exists)
             {
                 throw new InvalidOperationException($"A lead with phone number '{normalizedPhone}' already exists in your company.");
@@ -151,11 +165,11 @@ public class LeadService : ILeadService
         }
 
         // Verify assigned user belongs to this company
-        if (request.AssignedToUserId.HasValue)
+        if (assignedToUserId.HasValue)
         {
             var isMember = await _db.CompanyUsers.AnyAsync(cu =>
                 cu.CompanyId == companyId &&
-                cu.UserId == request.AssignedToUserId.Value &&
+                cu.UserId == assignedToUserId.Value &&
                 cu.IsActive, ct);
 
             if (!isMember)
@@ -172,7 +186,7 @@ public class LeadService : ILeadService
             PhoneNumber = normalizedPhone,
             Source = request.Source,
             Status = LeadStatus.New,
-            AssignedToUserId = request.AssignedToUserId,
+            AssignedToUserId = assignedToUserId,
             FirstMessage = request.FirstMessage?.Trim(),
             LastMessage = request.FirstMessage?.Trim(),
             LastMessageAt = !string.IsNullOrWhiteSpace(request.FirstMessage) ? now : null,
@@ -242,6 +256,11 @@ public class LeadService : ILeadService
             throw new ConcurrencyConflictException(lead.LeadId, request.ExpectedVersion, lead.Version);
         }
 
+        if (string.IsNullOrWhiteSpace(request.CustomerName))
+        {
+            throw new InvalidOperationException("Customer name is required.");
+        }
+
         var normalizedPhone = string.IsNullOrWhiteSpace(request.PhoneNumber)
             ? null
             : request.PhoneNumber.Trim();
@@ -249,7 +268,9 @@ public class LeadService : ILeadService
         // Check phone uniqueness if phone is changing
         if (normalizedPhone != null && normalizedPhone != lead.PhoneNumber)
         {
-            var exists = await _db.Leads.AnyAsync(l => l.LeadId != leadId && l.PhoneNumber == normalizedPhone, ct);
+            var exists = await _db.Leads
+                .IgnoreQueryFilters()
+                .AnyAsync(l => l.CompanyId == lead.CompanyId && l.LeadId != leadId && l.PhoneNumber == normalizedPhone, ct);
             if (exists)
             {
                 throw new InvalidOperationException($"A lead with phone number '{normalizedPhone}' already exists in your company.");
@@ -259,6 +280,8 @@ public class LeadService : ILeadService
         // Check assignment change
         if (request.AssignedToUserId != lead.AssignedToUserId)
         {
+            EnsureCanReassign();
+
             if (request.AssignedToUserId.HasValue)
             {
                 var isMember = await _db.CompanyUsers.AnyAsync(cu =>
@@ -357,6 +380,8 @@ public class LeadService : ILeadService
 
         if (request.AssignedToUserId != lead.AssignedToUserId)
         {
+            EnsureCanReassign();
+
             if (request.AssignedToUserId.HasValue)
             {
                 var isMember = await _db.CompanyUsers.AnyAsync(cu =>
@@ -492,6 +517,14 @@ public class LeadService : ILeadService
         }
 
         return (await GetLeadByIdAsync(lead.LeadId, ct))!;
+    }
+
+    private void EnsureCanReassign()
+    {
+        if (_tenantContext.RestrictedToUserId.HasValue)
+        {
+            throw new UnauthorizedAccessException("Employees cannot reassign leads. Ask a Company Admin to change the assignee.");
+        }
     }
 
     private void EnsureTenantContext()

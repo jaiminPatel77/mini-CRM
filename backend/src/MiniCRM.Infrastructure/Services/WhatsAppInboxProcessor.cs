@@ -26,10 +26,19 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
         _logger = logger;
     }
 
+    /// <summary>
+    /// An item left in Processing longer than this (e.g. the API restarted mid-item) is picked up again.
+    /// Re-processing is safe because messages are de-duplicated by (CompanyId, WhatsAppMessageId).
+    /// </summary>
+    public static readonly TimeSpan StaleProcessingLease = TimeSpan.FromMinutes(5);
+
     public async Task<int> ProcessPendingInboxItemsAsync(CancellationToken ct = default)
     {
+        var staleBefore = DateTime.UtcNow - StaleProcessingLease;
         var pendingIds = await _db.WhatsAppInbox
-            .Where(i => i.Status == WhatsAppInboxStatus.Pending)
+            .Where(i => i.Status == WhatsAppInboxStatus.Pending ||
+                        (i.Status == WhatsAppInboxStatus.Processing &&
+                         (i.UpdatedAt ?? i.CreatedAt) < staleBefore))
             .OrderBy(i => i.ReceivedAtUtc)
             .Take(50)
             .Select(i => i.InboxId)
@@ -135,13 +144,25 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
             await _db.SaveChangesAsync(ct);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.LogError(ex, "Failed to process inbox item {InboxId}.", inboxId);
-            item.RetryCount++;
-            item.Status = item.RetryCount >= 3 ? WhatsAppInboxStatus.Failed : WhatsAppInboxStatus.Pending;
-            item.ErrorMessage = ex.Message.Length > 1900 ? ex.Message[..1900] : ex.Message;
-            await _db.SaveChangesAsync(ct);
+
+            // The failed SaveChanges leaves its Added/Modified entities (lead, message, activities) in the
+            // change tracker. Saving the retry bookkeeping without clearing them would re-attempt the same
+            // failing insert, throw again, and strand the item in "Processing" forever.
+            _db.ChangeTracker.Clear();
+
+            var failedItem = await _db.WhatsAppInbox.FirstOrDefaultAsync(i => i.InboxId == inboxId, ct);
+            if (failedItem != null)
+            {
+                failedItem.RetryCount++;
+                failedItem.Status = failedItem.RetryCount >= 3 ? WhatsAppInboxStatus.Failed : WhatsAppInboxStatus.Pending;
+                var message = ex.GetBaseException().Message;
+                failedItem.ErrorMessage = message.Length > 1900 ? message[..1900] : message;
+                await _db.SaveChangesAsync(ct);
+            }
+
             return false;
         }
     }

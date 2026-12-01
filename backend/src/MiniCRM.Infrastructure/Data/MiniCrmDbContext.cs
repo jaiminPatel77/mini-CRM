@@ -20,6 +20,7 @@ public class MiniCrmDbContext : DbContext
 
     public Guid? CurrentTenantCompanyId => _tenantContext.CurrentCompanyId;
     public bool HasTenant => _tenantContext.HasTenant;
+    public Guid? RestrictedToUserId => _tenantContext.RestrictedToUserId;
 
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<User> Users => Set<User>();
@@ -42,21 +43,27 @@ public class MiniCrmDbContext : DbContext
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MiniCrmDbContext).Assembly);
 
-        // Apply tenant isolation query filter
+        // Apply tenant isolation query filter.
+        // Employees (RestrictedToUserId set) additionally only see leads assigned to them,
+        // and the comments / activities / messages belonging to those leads.
         modelBuilder.Entity<CompanyUser>()
             .HasQueryFilter(cu => !HasTenant || cu.CompanyId == CurrentTenantCompanyId);
 
         modelBuilder.Entity<Lead>()
-            .HasQueryFilter(l => !HasTenant || l.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(l => (!HasTenant || l.CompanyId == CurrentTenantCompanyId) &&
+                       (RestrictedToUserId == null || l.AssignedToUserId == RestrictedToUserId));
 
         modelBuilder.Entity<Message>()
-            .HasQueryFilter(m => !HasTenant || m.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(m => (!HasTenant || m.CompanyId == CurrentTenantCompanyId) &&
+                       (RestrictedToUserId == null || m.Lead.AssignedToUserId == RestrictedToUserId));
 
         modelBuilder.Entity<LeadActivity>()
-            .HasQueryFilter(la => !HasTenant || la.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(la => (!HasTenant || la.CompanyId == CurrentTenantCompanyId) &&
+                        (RestrictedToUserId == null || la.Lead.AssignedToUserId == RestrictedToUserId));
 
         modelBuilder.Entity<LeadComment>()
-            .HasQueryFilter(lc => !HasTenant || lc.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(lc => (!HasTenant || lc.CompanyId == CurrentTenantCompanyId) &&
+                        (RestrictedToUserId == null || lc.Lead.AssignedToUserId == RestrictedToUserId));
 
         modelBuilder.Entity<WhatsAppAccount>()
             .HasQueryFilter(w => !HasTenant || w.CompanyId == CurrentTenantCompanyId);

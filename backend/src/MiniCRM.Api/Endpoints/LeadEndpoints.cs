@@ -58,6 +58,10 @@ public static class LeadEndpoints
                 var lead = await leadService.CreateLeadAsync(request, userId, ct);
                 return Results.Created($"/api/v1/leads/{lead.Id}", lead);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status403Forbidden, title: "Forbidden");
+            }
             catch (ArgumentException ex)
             {
                 return Results.BadRequest(new { message = ex.Message });
@@ -101,6 +105,10 @@ public static class LeadEndpoints
                     expectedVersion = ex.ExpectedVersion
                 });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status403Forbidden, title: "Forbidden");
+            }
             catch (KeyNotFoundException)
             {
                 return Results.NotFound();
@@ -133,6 +141,10 @@ public static class LeadEndpoints
                     currentVersion = ex.CurrentVersion,
                     expectedVersion = ex.ExpectedVersion
                 });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status403Forbidden, title: "Forbidden");
             }
             catch (KeyNotFoundException)
             {
@@ -180,7 +192,7 @@ public static class LeadEndpoints
             ILeadActivityService activityService,
             CancellationToken ct) =>
         {
-            var activities = await activityService.GetActivitiesByLeadIdAsync(id, limit ?? 50, ct);
+            var activities = await activityService.GetActivitiesByLeadIdAsync(id, Math.Clamp(limit ?? 50, 1, 200), ct);
             return Results.Ok(activities);
         });
 
@@ -191,7 +203,7 @@ public static class LeadEndpoints
             IMessageService messageService,
             CancellationToken ct) =>
         {
-            var messages = await messageService.GetMessagesByLeadIdAsync(id, limit ?? 50, ct);
+            var messages = await messageService.GetMessagesByLeadIdAsync(id, Math.Clamp(limit ?? 50, 1, 200), ct);
             return Results.Ok(messages);
         });
 

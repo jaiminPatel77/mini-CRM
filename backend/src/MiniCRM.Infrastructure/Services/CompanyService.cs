@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MiniCRM.Application.Common.Interfaces;
+using MiniCRM.Application.Common.Security;
 using MiniCRM.Application.Companies.Models;
 using MiniCRM.Domain.Entities;
 using MiniCRM.Domain.Enums;
@@ -46,8 +47,19 @@ public class CompanyService : ICompanyService
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, ct);
 
+        if (adminUser != null && adminUser.IsPlatformOwner)
+        {
+            throw new InvalidOperationException("The Platform Owner account cannot be used as a company administrator.");
+        }
+
         if (adminUser == null)
         {
+            var passwordError = PasswordPolicy.Validate(request.AdminPassword, normalizedEmail);
+            if (passwordError != null)
+            {
+                throw new InvalidOperationException(passwordError);
+            }
+
             adminUser = new User
             {
                 UserId = Guid.NewGuid(),
@@ -60,12 +72,9 @@ public class CompanyService : ICompanyService
             adminUser.PasswordHash = _passwordHasher.HashPassword(adminUser, request.AdminPassword);
             _dbContext.Users.Add(adminUser);
         }
-        else
-        {
-            adminUser.FullName = request.AdminFullName.Trim();
-            adminUser.IsActive = true;
-            adminUser.PasswordHash = _passwordHasher.HashPassword(adminUser, request.AdminPassword);
-        }
+        // Existing user (e.g. already a member of another company): link the new membership only.
+        // Never overwrite an existing account's password, name or active flag from here — doing so
+        // silently reset credentials of users belonging to other tenants.
 
         var companyUser = new CompanyUser
         {

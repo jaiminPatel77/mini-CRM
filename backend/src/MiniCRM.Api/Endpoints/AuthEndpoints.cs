@@ -6,6 +6,8 @@ namespace MiniCRM.Api.Endpoints;
 
 public static class AuthEndpoints
 {
+    public const string CredentialRateLimitPolicy = "credential-endpoints";
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/auth").WithTags("Authentication");
@@ -34,6 +36,7 @@ public static class AuthEndpoints
                 user = result.User
             });
         })
+        .RequireRateLimiting(CredentialRateLimitPolicy)
         .WithName("Login")
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized);
@@ -62,6 +65,7 @@ public static class AuthEndpoints
                 user = result.User
             });
         })
+        .RequireRateLimiting(CredentialRateLimitPolicy)
         .WithName("RefreshToken")
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized);

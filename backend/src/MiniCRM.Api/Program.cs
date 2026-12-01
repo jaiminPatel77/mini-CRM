@@ -1,4 +1,6 @@
 using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -116,11 +118,47 @@ try
         options.AddPolicy("RequirePlatformOwner", policy =>
             policy.RequireRole("PlatformOwner"));
 
+        // Company-scoped admin operations. Platform Owners have no company_id claim (no tenant),
+        // so they must not reach these endpoints: without a tenant the EF query filters are off.
         options.AddPolicy("RequireCompanyAdmin", policy =>
-            policy.RequireRole("CompanyAdmin", "PlatformOwner"));
+            policy.RequireRole("CompanyAdmin"));
 
         options.AddPolicy("RequireCompanyMember", policy =>
             policy.RequireRole("CompanyAdmin", "Employee"));
+    });
+
+    // Behind Nginx: take the client IP / scheme from X-Forwarded-* (API is reachable only via the
+    // internal Docker network, so the immediate proxy is trusted; ForwardLimit=1 uses nginx's hop).
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+
+    // Brute-force protection for credential endpoints (per client IP). 0 disables (default in "Testing").
+    var loginPermitPerMinute = builder.Configuration.GetValue<int?>("RateLimiting:LoginPermitPerMinute")
+        ?? (builder.Environment.IsEnvironment("Testing") ? 0 : 10);
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy(AuthEndpoints.CredentialRateLimitPolicy, httpContext =>
+        {
+            if (loginPermitPerMinute <= 0)
+            {
+                return RateLimitPartition.GetNoLimiter("disabled");
+            }
+
+            var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            return RateLimitPartition.GetFixedWindowLimiter(clientIp, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = loginPermitPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+        });
     });
 
     // Infrastructure (PostgreSQL DbContext, Auth Services, Health Checks)
@@ -149,9 +187,12 @@ try
         }
     }
 
+    app.UseForwardedHeaders();
     app.UseExceptionHandler();
     app.UseSerilogRequestLogging();
     app.UseCors("DesktopAppPolicy");
+
+    app.UseRateLimiter();
 
     app.UseAuthentication();
     app.UseMiddleware<TenantResolutionMiddleware>();

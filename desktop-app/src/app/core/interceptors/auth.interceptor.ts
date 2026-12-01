@@ -6,19 +6,14 @@ import { AuthService } from '../services/auth.service';
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
   const token = authService.accessToken();
-  const user = authService.currentUser();
+  const isApiRequest = req.url.startsWith(authService.apiBaseUrl);
 
   let modifiedReq = req;
 
-  if (req.url.startsWith(authService.apiBaseUrl)) {
-    let headers = req.headers;
-    if (token && !headers.has('Authorization')) {
-      headers = headers.set('Authorization', `Bearer ${token}`);
-    }
-    if (user?.companyId && !headers.has('X-Company-Id')) {
-      headers = headers.set('X-Company-Id', user.companyId);
-    }
-    modifiedReq = req.clone({ headers });
+  // The tenant is derived server-side from the signed JWT company_id claim only;
+  // no client-supplied tenant header is sent.
+  if (isApiRequest && token && !req.headers.has('Authorization')) {
+    modifiedReq = req.clone({ headers: req.headers.set('Authorization', `Bearer ${token}`) });
   }
 
   return next(modifiedReq).pipe(
@@ -28,8 +23,16 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         req.url.includes('/api/v1/auth/refresh') ||
         req.url.includes('/api/v1/auth/logout');
 
-      if (error.status === 401 && !isAuthEndpoint && token) {
-        return from(authService.refresh()).pipe(
+      if (error.status === 401 && isApiRequest && !isAuthEndpoint && token) {
+        // Another request may already have refreshed the session while this one was in flight:
+        // retry with the newer token instead of spending (and replaying) the refresh token again.
+        const latestToken = authService.accessToken();
+        const tokenSource =
+          latestToken && latestToken !== token
+            ? Promise.resolve<string | null>(latestToken)
+            : authService.refresh();
+
+        return from(tokenSource).pipe(
           switchMap((newToken) => {
             if (newToken) {
               const retryReq = req.clone({
@@ -47,4 +50,3 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     }),
   );
 };
-

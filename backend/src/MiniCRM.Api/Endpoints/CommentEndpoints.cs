@@ -19,7 +19,7 @@ public static class CommentEndpoints
             ICommentService commentService,
             CancellationToken ct) =>
         {
-            var comments = await commentService.GetCommentsByLeadIdAsync(leadId, limit ?? 50, ct);
+            var comments = await commentService.GetCommentsByLeadIdAsync(leadId, Math.Clamp(limit ?? 50, 1, 200), ct);
             return Results.Ok(comments);
         });
 

@@ -92,6 +92,7 @@ describe('LeadDetailDrawerComponent', () => {
 
   const mockAuthService = {
     currentUser: vi.fn().mockReturnValue({ userId: 'admin-1', fullName: 'Alice Admin', email: 'alice@acme.com', role: 'CompanyAdmin' }),
+    isEmployee: vi.fn().mockReturnValue(false),
   };
 
   let mockSignalRService: {
@@ -256,6 +257,17 @@ describe('LeadDetailDrawerComponent', () => {
     });
     expect(component.lead.assignedToUserName).toBe('Edward Employee');
     expect(component.lead.version).toBe(2);
+  });
+
+  it('does not open the assignee picker for Employees (reassignment is admin-only)', () => {
+    mockAuthService.isEmployee.mockReturnValue(true);
+    try {
+      expect(component.canReassign()).toBe(false);
+      component.toggleAssigneeDropdown(new Event('click'));
+      expect(component.isAssigneeOpen()).toBe(false);
+    } finally {
+      mockAuthService.isEmployee.mockReturnValue(false);
+    }
   });
 
   it('closes dropdowns on outside click and escape key', () => {

@@ -184,11 +184,11 @@ import { SignalRService } from '../../core/services/signalr.service';
                         type="button"
                         class="assignee-pill-trigger"
                         [class.unassigned]="!lead.assignedToUserId"
-                        [disabled]="isUpdatingAssignee()"
+                        [disabled]="isUpdatingAssignee() || !canReassign()"
                         (click)="toggleAssigneeDropdown($event)"
                         [attr.aria-expanded]="isAssigneeOpen()"
                         aria-haspopup="listbox"
-                        title="Click to assign lead"
+                        [title]="canReassign() ? 'Click to assign lead' : 'Only a Company Admin can reassign leads'"
                       >
                         @if (lead.assignedToUserId) {
                           <div class="assignee-avatar member-avatar">
@@ -636,8 +636,16 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
     this.isAssigneeOpen.set(false);
   }
 
+  /** Employees only work their own assigned leads; reassignment is an admin action (enforced server-side too). */
+  canReassign(): boolean {
+    return !this.auth.isEmployee();
+  }
+
   toggleAssigneeDropdown(event: Event): void {
     event.stopPropagation();
+    if (!this.canReassign()) {
+      return;
+    }
     const next = !this.isAssigneeOpen();
     this.isAssigneeOpen.set(next);
     this.isStatusOpen.set(false);
