@@ -40,7 +40,7 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         // Unique per external message ID within company
         builder.HasIndex(m => new { m.CompanyId, m.WhatsAppMessageId })
             .IsUnique()
-            .HasFilter("WhatsAppMessageId IS NOT NULL");
+            .HasFilter("\"WhatsAppMessageId\" IS NOT NULL");
 
         builder.HasIndex(m => new { m.CompanyId, m.LeadId, m.ReceivedAt });
 

@@ -66,13 +66,6 @@ import { AuthService } from '../../core/services/auth.service';
             }
           </button>
         </form>
-
-        <div class="login-footer">
-          <p class="credential-hint">
-            <strong>Default Platform Owner:</strong><br />
-            <code>platform.owner&#64;minicrm.local</code> / <code>Platform&#64;Admin123!</code>
-          </p>
-        </div>
       </div>
     </div>
   `,
@@ -227,28 +220,6 @@ import { AuthService } from '../../core/services/auth.service';
         to {
           transform: rotate(360deg);
         }
-      }
-
-      .login-footer {
-        margin-top: 2rem;
-        padding-top: 1rem;
-        border-top: 1px solid #f1f5f9;
-        text-align: center;
-      }
-
-      .credential-hint {
-        margin: 0;
-        font-size: 0.75rem;
-        color: #64748b;
-        line-height: 1.4;
-      }
-
-      .credential-hint code {
-        background: #f1f5f9;
-        padding: 0.1rem 0.35rem;
-        border-radius: 4px;
-        color: #0f172a;
-        font-family: monospace;
       }
     `,
   ],

@@ -60,7 +60,19 @@ try
     });
 
     // Authentication & JWT Configuration
-    var jwtKey = builder.Configuration["Jwt:Key"] ?? "MiniCrmDesktopApplicationSecretKey2026!LTSDefault";
+    var jwtSigningKey = builder.Configuration["Jwt:SigningKey"] ?? builder.Configuration["Jwt:Key"];
+    if (string.IsNullOrWhiteSpace(jwtSigningKey))
+    {
+        throw new InvalidOperationException(
+            "JWT signing key is not configured. Set 'Jwt:SigningKey' in configuration or environment.");
+    }
+
+    if (Encoding.UTF8.GetByteCount(jwtSigningKey) < 32)
+    {
+        throw new InvalidOperationException(
+            "JWT signing key is too weak. The key must be at least 256 bits (32 bytes) in length.");
+    }
+
     var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "MiniCRM.Api";
     var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "MiniCRM.Desktop";
 
@@ -81,7 +93,7 @@ try
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwtIssuer,
             ValidAudience = jwtAudience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSigningKey)),
             ClockSkew = TimeSpan.Zero
         };
         options.Events = new JwtBearerEvents

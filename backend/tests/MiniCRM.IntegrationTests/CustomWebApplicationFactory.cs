@@ -32,6 +32,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("DatabaseProvider", "Sqlite");
         builder.UseSetting("ConnectionStrings:SqliteConnection", "DataSource=file:memdb_suite?mode=memory&cache=shared");
+        builder.UseSetting("Jwt:SigningKey", "MiniCrmIntegrationTestingSecretKey2026!MustBeAtLeast32BytesLong!");
     }
 
     public void EnsureDatabaseInitialized()

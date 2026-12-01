@@ -29,7 +29,14 @@ public class WhatsAppWebhookService : IWhatsAppWebhookService
     public bool VerifyHubChallenge(string? mode, string? verifyToken, out string? error)
     {
         error = null;
-        var configuredToken = _configuration["WhatsApp:VerifyToken"] ?? "MiniCrmMetaVerifyToken2026!";
+        var configuredToken = _configuration["WhatsApp:VerifyToken"];
+
+        if (string.IsNullOrWhiteSpace(configuredToken))
+        {
+            _logger.LogWarning("Webhook hub challenge rejected: WhatsApp:VerifyToken is not configured or empty.");
+            error = "WhatsApp integration is not configured.";
+            return false;
+        }
 
         if (string.IsNullOrWhiteSpace(mode) || mode != "subscribe")
         {
@@ -48,6 +55,13 @@ public class WhatsAppWebhookService : IWhatsAppWebhookService
 
     public bool VerifySignature(byte[] bodyBytes, string? signatureHeader)
     {
+        var appSecret = _configuration["WhatsApp:AppSecret"];
+        if (string.IsNullOrWhiteSpace(appSecret))
+        {
+            _logger.LogWarning("Webhook signature verification failed: WhatsApp:AppSecret is not configured or empty.");
+            return false;
+        }
+
         if (bodyBytes == null || bodyBytes.Length == 0)
         {
             _logger.LogWarning("Webhook signature verification failed: empty request body.");
@@ -79,7 +93,6 @@ public class WhatsAppWebhookService : IWhatsAppWebhookService
             return false;
         }
 
-        var appSecret = _configuration["WhatsApp:AppSecret"] ?? "MiniCrmMetaAppSecretDefault2026!";
         var secretBytes = Encoding.UTF8.GetBytes(appSecret);
 
         using var hmac = new HMACSHA256(secretBytes);

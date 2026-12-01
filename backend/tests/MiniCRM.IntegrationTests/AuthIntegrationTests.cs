@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using MiniCRM.Application.Auth.Models;
 using MiniCRM.Application.Companies.Models;
@@ -191,5 +193,31 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
             password = "EmployeePassword123!"
         });
         Assert.Equal(HttpStatusCode.Unauthorized, deactLoginRes.StatusCode);
+    }
+
+    [Fact]
+    public void Startup_MissingJwtSigningKey_ThrowsInvalidOperationException()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Jwt:SigningKey", "");
+            builder.UseSetting("Jwt:Key", "");
+        });
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("JWT signing key is not configured", ex.ToString());
+    }
+
+    [Fact]
+    public void Startup_WeakJwtSigningKey_ThrowsInvalidOperationException()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Jwt:SigningKey", "too-short-key-under-32-chars");
+            builder.UseSetting("Jwt:Key", "");
+        });
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("too weak", ex.ToString());
     }
 }

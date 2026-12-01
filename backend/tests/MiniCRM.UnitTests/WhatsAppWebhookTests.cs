@@ -173,6 +173,62 @@ public class WhatsAppWebhookTests
         Assert.False(service.VerifySignature(bodyBytes, "sha256=not_a_hex_string_zzz"));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void VerifyHubChallenge_MissingOrEmptyConfigToken_FailClosed(string? emptyToken)
+    {
+        var tenantMock = new Mock<ITenantContext>();
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        conn.Open();
+        var options = new DbContextOptionsBuilder<MiniCrmDbContext>().UseSqlite(conn).Options;
+        using var db = new MiniCrmDbContext(options, tenantMock.Object);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                { "WhatsApp:VerifyToken", emptyToken }
+            })
+            .Build();
+
+        var service = new WhatsAppWebhookService(db, config, NullLogger<WhatsAppWebhookService>.Instance);
+
+        var result = service.VerifyHubChallenge("subscribe", "any_token", out var error);
+
+        Assert.False(result);
+        Assert.NotNull(error);
+        Assert.Contains("not configured", error);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void VerifySignature_MissingOrEmptyConfigSecret_FailClosed(string? emptySecret)
+    {
+        var tenantMock = new Mock<ITenantContext>();
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        conn.Open();
+        var options = new DbContextOptionsBuilder<MiniCrmDbContext>().UseSqlite(conn).Options;
+        using var db = new MiniCrmDbContext(options, tenantMock.Object);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                { "WhatsApp:AppSecret", emptySecret }
+            })
+            .Build();
+
+        var service = new WhatsAppWebhookService(db, config, NullLogger<WhatsAppWebhookService>.Instance);
+
+        var bodyBytes = Encoding.UTF8.GetBytes("{\"object\":\"whatsapp_business_account\"}");
+        // Even if attacker signs payload with HMAC using an empty key:
+        var emptyKeySignature = ComputeHmacSha256(bodyBytes, "");
+
+        Assert.False(service.VerifySignature(bodyBytes, emptyKeySignature));
+    }
+
     [Fact]
     public async Task ProcessInboxItem_UnknownAccount_FlagsAsFailedWithoutMisrouting()
     {

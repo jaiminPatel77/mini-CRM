@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -151,7 +151,7 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                 table: "Leads",
                 columns: new[] { "CompanyId", "PhoneNumber" },
                 unique: true,
-                filter: "PhoneNumber IS NOT NULL");
+                filter: "\"PhoneNumber\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Leads_CompanyId_Status",
@@ -168,7 +168,7 @@ namespace MiniCRM.Infrastructure.Data.Migrations
                 table: "Messages",
                 columns: new[] { "CompanyId", "WhatsAppMessageId" },
                 unique: true,
-                filter: "WhatsAppMessageId IS NOT NULL");
+                filter: "\"WhatsAppMessageId\" IS NOT NULL");
         }
 
         /// <inheritdoc />

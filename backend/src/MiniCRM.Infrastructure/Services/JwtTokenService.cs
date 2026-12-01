@@ -19,13 +19,23 @@ public class JwtTokenService : IJwtTokenService
 
     public string GenerateAccessToken(User user, Guid? companyId, string? companyName, string role)
     {
-        var key = _configuration["Jwt:Key"] ?? "MiniCrmDesktopApplicationSecretKey2026!LTSDefault";
+        var signingKey = _configuration["Jwt:SigningKey"] ?? _configuration["Jwt:Key"];
+        if (string.IsNullOrWhiteSpace(signingKey))
+        {
+            throw new InvalidOperationException("JWT signing key is not configured. Configure 'Jwt:SigningKey'.");
+        }
+
+        if (Encoding.UTF8.GetByteCount(signingKey) < 32)
+        {
+            throw new InvalidOperationException("JWT signing key is too weak. It must be at least 256 bits (32 bytes) in length.");
+        }
+
         var issuer = _configuration["Jwt:Issuer"] ?? "MiniCRM.Api";
         var audience = _configuration["Jwt:Audience"] ?? "MiniCRM.Desktop";
         var expiryMinutesStr = _configuration["Jwt:ExpiryMinutes"] ?? "15";
         var expiryMinutes = int.TryParse(expiryMinutesStr, out var parsed) ? parsed : 15;
 
-        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
+        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>

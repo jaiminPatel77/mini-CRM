@@ -50,7 +50,7 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
         // One lead per (CompanyId, PhoneNumber) when PhoneNumber is not null
         builder.HasIndex(l => new { l.CompanyId, l.PhoneNumber })
             .IsUnique()
-            .HasFilter("PhoneNumber IS NOT NULL");
+            .HasFilter("\"PhoneNumber\" IS NOT NULL");
 
         builder.HasIndex(l => new { l.CompanyId, l.Status });
         builder.HasIndex(l => new { l.CompanyId, l.AssignedToUserId });

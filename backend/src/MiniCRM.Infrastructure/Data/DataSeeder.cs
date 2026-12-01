@@ -28,34 +28,62 @@ public class DataSeeder
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
+        var environment = _configuration["ASPNETCORE_ENVIRONMENT"] ?? "Production";
+        var isDevelopmentOrTesting = environment.Equals("Development", StringComparison.OrdinalIgnoreCase) ||
+                                     environment.Equals("Testing", StringComparison.OrdinalIgnoreCase);
+
+        var seedDemoFixtures = _configuration.GetValue<bool>("SeedDemoFixtures", isDevelopmentOrTesting);
+
         // 1. Seed Platform Owner
-        var platformOwnerEmail = _configuration["PlatformOwner:Email"] ?? "platform.owner@minicrm.local";
-        var platformOwnerPassword = _configuration["PlatformOwner:Password"] ?? "Platform@Admin123!";
+        var platformOwnerEmail = _configuration["PlatformOwner:Email"];
+        var platformOwnerPassword = _configuration["PlatformOwner:Password"];
         var platformOwnerName = _configuration["PlatformOwner:FullName"] ?? "Platform SuperAdmin";
 
-        var exists = await _dbContext.Users
-            .IgnoreQueryFilters()
-            .AnyAsync(u => u.Email.ToLower() == platformOwnerEmail.ToLower(), ct);
-
-        if (!exists)
+        if (string.IsNullOrWhiteSpace(platformOwnerEmail) || string.IsNullOrWhiteSpace(platformOwnerPassword))
         {
-            var user = new User
+            if (isDevelopmentOrTesting)
             {
-                UserId = Guid.NewGuid(),
-                FullName = platformOwnerName,
-                Email = platformOwnerEmail.ToLower(),
-                IsPlatformOwner = true,
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            };
-            user.PasswordHash = _passwordHasher.HashPassword(user, platformOwnerPassword);
+                platformOwnerEmail = "platform.owner@minicrm.local";
+                platformOwnerPassword = "Platform@Admin123!";
+            }
+            else
+            {
+                _logger.LogWarning("PlatformOwner credentials not specified in configuration. Skipping automatic default PlatformOwner seeding in {Environment}.", environment);
+            }
+        }
 
-            _dbContext.Users.Add(user);
-            await _dbContext.SaveChangesAsync(ct);
-            _logger.LogInformation("Seeded default PlatformOwner user: {Email}", platformOwnerEmail);
+        if (!string.IsNullOrWhiteSpace(platformOwnerEmail) && !string.IsNullOrWhiteSpace(platformOwnerPassword))
+        {
+            var exists = await _dbContext.Users
+                .IgnoreQueryFilters()
+                .AnyAsync(u => u.Email.ToLower() == platformOwnerEmail.ToLower(), ct);
+
+            if (!exists)
+            {
+                var user = new User
+                {
+                    UserId = Guid.NewGuid(),
+                    FullName = platformOwnerName,
+                    Email = platformOwnerEmail.ToLower(),
+                    IsPlatformOwner = true,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+                user.PasswordHash = _passwordHasher.HashPassword(user, platformOwnerPassword);
+
+                _dbContext.Users.Add(user);
+                await _dbContext.SaveChangesAsync(ct);
+                _logger.LogInformation("Seeded PlatformOwner user: {Email}", platformOwnerEmail);
+            }
         }
 
         // 2. Seed Company A (Acme Corp) and Company B (Beta Corp) test fixtures for real GUI testing
+        if (!seedDemoFixtures)
+        {
+            _logger.LogInformation("Skipping demo fixture seeding (SeedDemoFixtures is false in {Environment}).", environment);
+            return;
+        }
+
         var companyAExists = await _dbContext.Companies
             .IgnoreQueryFilters()
             .AnyAsync(c => c.CompanyCode == "ACME", ct);
