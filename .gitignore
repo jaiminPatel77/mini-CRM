@@ -37,3 +37,9 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 
+
+# Local build/publish outputs (binaries, tarballs, config copies)
+artifacts/
+
+# Prompt containing test account credentials - keep out of git
+Prompt/MiniCRM_ClaudeCode_Full_Code_Functionality_Audit_Prompt.txt
