@@ -219,7 +219,15 @@ public class LeadService : ILeadService
                 ct: ct);
         }
 
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException) when (normalizedPhone != null)
+        {
+            // Lost a race against a concurrent create with the same phone (unique index CompanyId+PhoneNumber).
+            throw new InvalidOperationException($"A lead with phone number '{normalizedPhone}' already exists in your company.");
+        }
 
         var createdDto = (await GetLeadByIdAsync(lead.LeadId, ct))!;
         await _notificationService.PublishLeadCreatedAsync(companyId, createdDto, ct);
@@ -342,6 +350,10 @@ public class LeadService : ILeadService
         catch (DbUpdateConcurrencyException)
         {
             throw new ConcurrencyConflictException(lead.LeadId, request.ExpectedVersion, lead.Version);
+        }
+        catch (DbUpdateException) when (normalizedPhone != null)
+        {
+            throw new InvalidOperationException($"A lead with phone number '{normalizedPhone}' already exists in your company.");
         }
 
         var updatedDto = (await GetLeadByIdAsync(lead.LeadId, ct))!;

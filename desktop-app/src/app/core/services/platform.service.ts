@@ -28,9 +28,12 @@ export class PlatformService {
       id: c.companyId || c.id,
       companyId: c.companyId || c.id,
       name: c.companyName || c.name,
+      companyCode: c.companyCode,
+      status: c.status,
       isActive: c.status === 'Active' || c.status === 1 || c.isActive === true,
+      employeeCount: c.employeeCount,
       createdAtUtc: c.createdAt || c.createdAtUtc,
-      adminEmail: c.adminEmail || `${c.companyCode?.toLowerCase() || 'admin'}@company.com`,
+      adminEmail: c.adminEmail ?? undefined,
     }));
   }
 

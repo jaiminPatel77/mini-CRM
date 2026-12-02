@@ -37,6 +37,12 @@ declare global {
 export class ElectronBridgeService {
   readonly isElectron = typeof window !== 'undefined' && Boolean(window.miniCrm);
 
+  /**
+   * Fallback when the main process refuses to persist the session (OS encryption unavailable):
+   * keep it for this run only, so token refresh still works until the app is closed.
+   */
+  private memorySession: StoredSession | null = null;
+
   get platform(): string {
     return window.miniCrm?.platform ?? 'browser';
   }
@@ -50,7 +56,9 @@ export class ElectronBridgeService {
 
   async saveSession(session: StoredSession): Promise<boolean> {
     if (window.miniCrm?.auth) {
-      return window.miniCrm.auth.saveSession(session);
+      const persisted = await window.miniCrm.auth.saveSession(session);
+      this.memorySession = persisted ? null : session;
+      return persisted;
     }
     // Web fallback for local development if running outside Electron
     try {
@@ -63,7 +71,7 @@ export class ElectronBridgeService {
 
   async loadSession(): Promise<StoredSession | null> {
     if (window.miniCrm?.auth) {
-      return window.miniCrm.auth.loadSession();
+      return (await window.miniCrm.auth.loadSession()) ?? this.memorySession;
     }
     // Web fallback for local development if running outside Electron
     try {
@@ -76,6 +84,7 @@ export class ElectronBridgeService {
 
   async clearSession(): Promise<boolean> {
     if (window.miniCrm?.auth) {
+      this.memorySession = null;
       return window.miniCrm.auth.clearSession();
     }
     try {

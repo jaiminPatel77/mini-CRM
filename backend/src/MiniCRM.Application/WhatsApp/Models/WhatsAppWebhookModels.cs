@@ -170,8 +170,21 @@ public record WhatsAppAccountDto(
     string DisplayName,
     string DisplayPhoneNumber,
     WhatsAppAccountStatus Status,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    bool HasAccessToken = false
 );
+
+/// <summary>Outbound free-form text reply to a lead over the WhatsApp Cloud API.</summary>
+public record SendWhatsAppMessageRequest(string Body);
+
+/// <summary>Partial update of a registered WhatsApp account. Null fields are left unchanged.</summary>
+public record UpdateWhatsAppAccountRequest(
+    string? DisplayName = null,
+    string? AccessToken = null,
+    WhatsAppAccountStatus? Status = null
+);
+
+public record WhatsAppSendResult(bool Success, string? WhatsAppMessageId, string? Error, int? StatusCode = null);
 
 public record RegisterWhatsAppAccountRequest(
     string PhoneNumberId,

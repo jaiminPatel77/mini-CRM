@@ -96,6 +96,58 @@ export enum ActivityActionType {
   CommentAdded = 5,
   WhatsAppMessageReceived = 6,
   KanbanMoved = 7,
+  WhatsAppMessageSent = 8,
+}
+
+export enum MessageDirection {
+  Inbound = 1,
+  Outbound = 2,
+}
+
+/**
+ * REST responses serialize enums as names ("LeadCreated", "Outbound") while SignalR payloads use numbers.
+ * Normalize both shapes before comparing against the numeric enums.
+ */
+function normalizeEnum<T extends number>(value: unknown, enumObj: Record<string, string | number>): T | null {
+  if (typeof value === 'number' && enumObj[value] !== undefined) {
+    return value as T;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    const asNumber = Number(trimmed);
+    if (trimmed !== '' && !isNaN(asNumber) && enumObj[asNumber] !== undefined) {
+      return asNumber as T;
+    }
+    const key = Object.keys(enumObj).find((k) => isNaN(Number(k)) && k.toLowerCase() === trimmed.toLowerCase());
+    if (key) {
+      return enumObj[key] as T;
+    }
+  }
+  return null;
+}
+
+export function normalizeActivityType(value: unknown): ActivityActionType | null {
+  return normalizeEnum<ActivityActionType>(value, ActivityActionType as unknown as Record<string, string | number>);
+}
+
+export function normalizeMessageDirection(value: unknown): MessageDirection | null {
+  return normalizeEnum<MessageDirection>(value, MessageDirection as unknown as Record<string, string | number>);
+}
+
+const ACTIVITY_LABELS: Record<ActivityActionType, string> = {
+  [ActivityActionType.LeadCreated]: 'Lead Created',
+  [ActivityActionType.LeadUpdated]: 'Details Updated',
+  [ActivityActionType.StatusChanged]: 'Status Changed',
+  [ActivityActionType.Assigned]: 'Assignment Changed',
+  [ActivityActionType.CommentAdded]: 'Internal Note Added',
+  [ActivityActionType.WhatsAppMessageReceived]: 'WhatsApp Message Received',
+  [ActivityActionType.KanbanMoved]: 'Moved on Kanban',
+  [ActivityActionType.WhatsAppMessageSent]: 'WhatsApp Reply Sent',
+};
+
+export function getActivityLabel(value: unknown): string {
+  const type = normalizeActivityType(value);
+  return type ? ACTIVITY_LABELS[type] : 'Activity Logged';
 }
 
 export interface LeadDto {
@@ -208,6 +260,17 @@ export enum ExportScope {
   All = 1,
   Filtered = 2,
   Selected = 3,
+}
+
+/** Company-wide notes feed entry (GET /api/v1/comments/recent). */
+export interface RecentCommentDto {
+  commentId: string;
+  leadId: string;
+  leadCustomerName: string;
+  authorUserId: string;
+  authorUserName: string;
+  body: string;
+  createdAt: string;
 }
 
 export interface ExportLeadsRequest {

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RecentActivityDto, RecentLeadDto } from '../../core/models/dashboard.models';
-import { ActivityActionType, LEAD_STATUS_CONFIG, LeadStatus } from '../../core/models/leads.models';
+import { ActivityActionType, LEAD_STATUS_CONFIG, LeadStatus, normalizeActivityType } from '../../core/models/leads.models';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { LeadsService } from '../../core/services/leads.service';
 
@@ -170,7 +170,7 @@ export class ActivityTimelineComponent implements OnInit {
   }
 
   getActionTitle(action: ActivityActionType): string {
-    switch (action) {
+    switch (normalizeActivityType(action)) {
       case ActivityActionType.LeadCreated: return 'Lead Created';
       case ActivityActionType.LeadUpdated: return 'Lead Updated';
       case ActivityActionType.StatusChanged: return 'Status Updated';
@@ -178,30 +178,33 @@ export class ActivityTimelineComponent implements OnInit {
       case ActivityActionType.CommentAdded: return 'Internal Note Added';
       case ActivityActionType.WhatsAppMessageReceived: return 'WhatsApp Message Received';
       case ActivityActionType.KanbanMoved: return 'Kanban Moved';
+      case ActivityActionType.WhatsAppMessageSent: return 'WhatsApp Reply Sent';
       default: return 'Activity Logged';
     }
   }
 
   getActionIcon(action: ActivityActionType): string {
-    switch (action) {
+    switch (normalizeActivityType(action)) {
       case ActivityActionType.LeadCreated: return '&#x271A;';
       case ActivityActionType.StatusChanged:
       case ActivityActionType.KanbanMoved: return '&#x21C4;';
       case ActivityActionType.CommentAdded: return '&#x270E;';
       case ActivityActionType.Assigned: return '&#x1F464;';
-      case ActivityActionType.WhatsAppMessageReceived: return '&#x2706;';
+      case ActivityActionType.WhatsAppMessageReceived:
+      case ActivityActionType.WhatsAppMessageSent: return '&#x2706;';
       default: return '&bull;';
     }
   }
 
   getActionIconClass(action: ActivityActionType): string {
-    switch (action) {
+    switch (normalizeActivityType(action)) {
       case ActivityActionType.LeadCreated: return 'bg-sky-100 text-sky-700 border border-sky-200';
       case ActivityActionType.StatusChanged:
       case ActivityActionType.KanbanMoved: return 'bg-indigo-100 text-indigo-700 border border-indigo-200';
       case ActivityActionType.CommentAdded: return 'bg-amber-100 text-amber-700 border border-amber-200';
       case ActivityActionType.Assigned: return 'bg-purple-100 text-purple-700 border border-purple-200';
-      case ActivityActionType.WhatsAppMessageReceived: return 'bg-emerald-100 text-emerald-700 border border-emerald-200';
+      case ActivityActionType.WhatsAppMessageReceived:
+      case ActivityActionType.WhatsAppMessageSent: return 'bg-emerald-100 text-emerald-700 border border-emerald-200';
       default: return 'bg-slate-100 text-slate-700 border border-slate-200';
     }
   }

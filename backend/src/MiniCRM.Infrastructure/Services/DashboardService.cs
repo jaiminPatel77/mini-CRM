@@ -16,6 +16,10 @@ public class DashboardService : IDashboardService
     }
 
     public async Task<DashboardSummaryDto> GetSummaryAsync(bool assignedOnly = false, Guid? currentUserId = null, CancellationToken ct = default)
+        => await GetSummaryAsync(assignedOnly, currentUserId, 0, ct);
+
+    /// <param name="utcOffsetMinutes">Caller's timezone offset, so "today"/"this week" follow the user's local calendar.</param>
+    public async Task<DashboardSummaryDto> GetSummaryAsync(bool assignedOnly, Guid? currentUserId, int utcOffsetMinutes, CancellationToken ct = default)
     {
         var leadsQuery = _db.Leads.AsQueryable();
         if (assignedOnly && currentUserId.HasValue)
@@ -46,9 +50,11 @@ public class DashboardService : IDashboardService
         var totalMessages = await _db.Messages.CountAsync(ct);
         var unassignedCount = await _db.Leads.CountAsync(l => l.AssignedToUserId == null, ct);
 
-        var now = DateTime.UtcNow;
-        var todayStart = now.Date;
-        var weekStart = todayStart.AddDays(-(int)now.DayOfWeek);
+        // Local midnight of the caller expressed in UTC.
+        var offset = TimeSpan.FromMinutes(utcOffsetMinutes);
+        var localNow = DateTime.UtcNow + offset;
+        var todayStart = DateTime.SpecifyKind(localNow.Date - offset, DateTimeKind.Utc);
+        var weekStart = todayStart.AddDays(-(int)localNow.DayOfWeek);
 
         var leadsToday = await leadsQuery.CountAsync(l => l.CreatedAt >= todayStart, ct);
         var leadsThisWeek = await leadsQuery.CountAsync(l => l.CreatedAt >= weekStart, ct);

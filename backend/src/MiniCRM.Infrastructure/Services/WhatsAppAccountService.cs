@@ -11,11 +11,13 @@ public class WhatsAppAccountService : IWhatsAppAccountService
 {
     private readonly MiniCrmDbContext _db;
     private readonly ITenantContext _tenantContext;
+    private readonly IWhatsAppTokenProtector _tokenProtector;
 
-    public WhatsAppAccountService(MiniCrmDbContext db, ITenantContext tenantContext)
+    public WhatsAppAccountService(MiniCrmDbContext db, ITenantContext tenantContext, IWhatsAppTokenProtector tokenProtector)
     {
         _db = db;
         _tenantContext = tenantContext;
+        _tokenProtector = tokenProtector;
     }
 
     public async Task<WhatsAppAccountDto> RegisterAccountAsync(RegisterWhatsAppAccountRequest request, CancellationToken ct = default)
@@ -38,10 +40,7 @@ public class WhatsAppAccountService : IWhatsAppAccountService
             throw new InvalidOperationException("WhatsApp Business Account (WABA) ID is required (max 50 characters).");
         }
 
-        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 100)
-        {
-            throw new InvalidOperationException("Display name is required (max 100 characters).");
-        }
+        ValidateDisplayName(displayName);
 
         if (string.IsNullOrWhiteSpace(displayPhoneNumber) || displayPhoneNumber.Length > 50)
         {
@@ -64,26 +63,26 @@ public class WhatsAppAccountService : IWhatsAppAccountService
             CompanyId = companyId,
             PhoneNumberId = phoneNumberId,
             WabaId = wabaId,
-            DisplayName = displayName,
+            DisplayName = displayName!,
             DisplayPhoneNumber = displayPhoneNumber,
             Status = WhatsAppAccountStatus.Active,
-            AccessTokenEncrypted = request.AccessToken,
+            AccessTokenEncrypted = ProtectOrNull(request.AccessToken),
             CreatedAt = DateTime.UtcNow
         };
 
         _db.WhatsAppAccounts.Add(account);
-        await _db.SaveChangesAsync(ct);
 
-        return new WhatsAppAccountDto(
-            account.WhatsAppAccountId,
-            account.CompanyId,
-            account.PhoneNumberId,
-            account.WabaId,
-            account.DisplayName,
-            account.DisplayPhoneNumber,
-            account.Status,
-            account.CreatedAt
-        );
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Lost a race with a concurrent registration of the same PhoneNumberId (unique index).
+            throw new InvalidOperationException($"A WhatsApp account with PhoneNumberId '{phoneNumberId}' is already registered.");
+        }
+
+        return ToDto(account);
     }
 
     public async Task<IReadOnlyList<WhatsAppAccountDto>> GetAccountsByCompanyAsync(Guid companyId, CancellationToken ct = default)
@@ -94,16 +93,7 @@ public class WhatsAppAccountService : IWhatsAppAccountService
             .OrderBy(w => w.DisplayName)
             .ToListAsync(ct);
 
-        return accounts.Select(a => new WhatsAppAccountDto(
-            a.WhatsAppAccountId,
-            a.CompanyId,
-            a.PhoneNumberId,
-            a.WabaId,
-            a.DisplayName,
-            a.DisplayPhoneNumber,
-            a.Status,
-            a.CreatedAt
-        )).ToList();
+        return accounts.Select(ToDto).ToList();
     }
 
     public async Task<WhatsAppAccount?> GetAccountByPhoneNumberIdAsync(string phoneNumberId, CancellationToken ct = default)
@@ -112,5 +102,78 @@ public class WhatsAppAccountService : IWhatsAppAccountService
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(w => w.PhoneNumberId == phoneNumberId, ct);
     }
-}
 
+    public async Task<WhatsAppAccountDto?> UpdateAccountAsync(Guid accountId, UpdateWhatsAppAccountRequest request, CancellationToken ct = default)
+    {
+        var companyId = _tenantContext.CurrentCompanyId
+            ?? throw new InvalidOperationException("Active company tenant is required to update a WhatsApp account.");
+
+        var account = await _db.WhatsAppAccounts
+            .FirstOrDefaultAsync(w => w.WhatsAppAccountId == accountId && w.CompanyId == companyId, ct);
+
+        if (account == null)
+        {
+            return null;
+        }
+
+        if (request.DisplayName != null)
+        {
+            var displayName = request.DisplayName.Trim();
+            ValidateDisplayName(displayName);
+            account.DisplayName = displayName;
+        }
+
+        if (request.AccessToken != null)
+        {
+            // Empty string clears the token (disables outbound replies for this number).
+            account.AccessTokenEncrypted = ProtectOrNull(request.AccessToken);
+        }
+
+        if (request.Status.HasValue)
+        {
+            if (!Enum.IsDefined(request.Status.Value))
+            {
+                throw new InvalidOperationException("Unknown WhatsApp account status.");
+            }
+            account.Status = request.Status.Value;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return ToDto(account);
+    }
+
+    private string? ProtectOrNull(string? accessToken)
+    {
+        var token = accessToken?.Trim();
+        if (string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        if (token.Length > 600)
+        {
+            throw new InvalidOperationException("Access token is too long.");
+        }
+
+        return _tokenProtector.Protect(token);
+    }
+
+    private static void ValidateDisplayName(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 100)
+        {
+            throw new InvalidOperationException("Display name is required (max 100 characters).");
+        }
+    }
+
+    private static WhatsAppAccountDto ToDto(WhatsAppAccount a) => new(
+        a.WhatsAppAccountId,
+        a.CompanyId,
+        a.PhoneNumberId,
+        a.WabaId,
+        a.DisplayName,
+        a.DisplayPhoneNumber,
+        a.Status,
+        a.CreatedAt,
+        HasAccessToken: !string.IsNullOrEmpty(a.AccessTokenEncrypted));
+}

@@ -12,6 +12,15 @@ export interface WhatsAppAccountDto {
   displayPhoneNumber: string;
   status: string | number;
   createdAt: string;
+  /** True when an access token is stored (encrypted) so outbound replies can be sent from this number. */
+  hasAccessToken?: boolean;
+}
+
+export interface UpdateWhatsAppAccountRequest {
+  displayName?: string;
+  /** New token; empty string removes the stored token. Omit to keep the current one. */
+  accessToken?: string;
+  status?: 'Active' | 'Suspended';
 }
 
 export interface RegisterWhatsAppAccountRequest {
@@ -30,6 +39,16 @@ export class WhatsAppSettingsService {
   async getAccounts(): Promise<WhatsAppAccountDto[]> {
     return firstValueFrom(
       this.http.get<WhatsAppAccountDto[]>(`${this.auth.apiBaseUrl}/api/v1/whatsapp/accounts`),
+    );
+  }
+
+  get webhookUrl(): string {
+    return `${this.auth.apiBaseUrl}/api/v1/webhooks/whatsapp`;
+  }
+
+  async updateAccount(accountId: string, request: UpdateWhatsAppAccountRequest): Promise<WhatsAppAccountDto> {
+    return firstValueFrom(
+      this.http.patch<WhatsAppAccountDto>(`${this.auth.apiBaseUrl}/api/v1/whatsapp/accounts/${accountId}`, request),
     );
   }
 

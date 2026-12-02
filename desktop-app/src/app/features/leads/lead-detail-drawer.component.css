@@ -844,3 +844,18 @@
 }
 
 
+
+/* Outbound WhatsApp reply composer */
+.reply-card {
+  margin-top: 12px;
+}
+
+.reply-error {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 12px;
+}

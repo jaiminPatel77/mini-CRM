@@ -11,16 +11,19 @@ import {
   LeadFilterParams,
   MessageDto,
   PaginatedResult,
+  RecentCommentDto,
   UpdateLeadAssigneeRequest,
   UpdateLeadRequest,
   UpdateLeadStatusRequest,
 } from '../models/leads.models';
 import { AuthService } from './auth.service';
+import { ElectronBridgeService } from './electron-bridge.service';
 
 @Injectable({ providedIn: 'root' })
 export class LeadsService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly bridge = inject(ElectronBridgeService);
 
   private get baseUrl(): string {
     return `${this.auth.apiBaseUrl}/api/v1/leads`;
@@ -99,12 +102,48 @@ export class LeadsService {
     return firstValueFrom(this.http.post<CommentDto>(`${this.baseUrl}/${leadId}/comments`, { body }));
   }
 
+  async sendWhatsAppMessage(leadId: string, body: string): Promise<MessageDto> {
+    return firstValueFrom(this.http.post<MessageDto>(`${this.baseUrl}/${leadId}/messages`, { body }));
+  }
+
+  async getRecentComments(limit = 50): Promise<RecentCommentDto[]> {
+    const params = new HttpParams().set('limit', limit.toString());
+    return firstValueFrom(
+      this.http.get<RecentCommentDto[]>(`${this.auth.apiBaseUrl}/api/v1/comments/recent`, { params }),
+    );
+  }
+
   async exportLeads(request: ExportLeadsRequest): Promise<Blob> {
     return firstValueFrom(
       this.http.post(`${this.baseUrl}/export`, request, {
         responseType: 'blob',
       }),
     );
+  }
+
+  /**
+   * Exports leads and hands the workbook to the user: native Save dialog in Electron, browser download otherwise.
+   * Returns false when the user cancelled the Save dialog. Throws on API failure (e.g. 403 for Employees).
+   */
+  async exportAndSave(request: ExportLeadsRequest): Promise<boolean> {
+    const blob = await this.exportLeads(request);
+    const fileName = `leads_export_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.xlsx`;
+
+    if (this.bridge.isElectron) {
+      const result = await this.bridge.saveExcel(fileName, await blob.arrayBuffer());
+      if (!result.success && !result.canceled) {
+        throw new Error('The export file could not be saved.');
+      }
+      return result.success;
+    }
+
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.click();
+    window.URL.revokeObjectURL(url);
+    return true;
   }
 }
 

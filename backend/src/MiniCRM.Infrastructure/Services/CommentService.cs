@@ -52,6 +52,27 @@ public class CommentService : ICommentService
         )).ToList();
     }
 
+    public async Task<IReadOnlyList<RecentCommentDto>> GetRecentCommentsAsync(int limit = 50, CancellationToken ct = default)
+    {
+        EnsureTenantContext();
+
+        // Single projected query (served by IX_LeadComments_CompanyId_CreatedAt); query filters scope it to the
+        // tenant and, for Employees, to comments on their assigned leads.
+        return await _db.LeadComments
+            .AsNoTracking()
+            .OrderByDescending(c => c.CreatedAt)
+            .Take(limit)
+            .Select(c => new RecentCommentDto(
+                c.CommentId,
+                c.LeadId,
+                c.Lead.CustomerName,
+                c.AuthorUserId,
+                c.AuthorUser.FullName,
+                c.Body,
+                c.CreatedAt))
+            .ToListAsync(ct);
+    }
+
     public async Task<CommentDto> CreateCommentAsync(
         Guid leadId,
         CreateCommentRequest request,

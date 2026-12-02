@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using MiniCRM.Application.Common.Interfaces;
 using MiniCRM.Application.Common.Security;
 using MiniCRM.Application.Employees.Models;
@@ -47,6 +48,7 @@ public class EmployeeService : IEmployeeService
     public async Task<EmployeeDto> CreateEmployeeAsync(CreateEmployeeRequest request, CancellationToken ct = default)
     {
         var activeCompanyId = EnsureActiveTenant();
+        await using var seatLock = await BeginSeatLockAsync(activeCompanyId, ct);
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
         var existingUser = await _dbContext.Users
@@ -152,7 +154,20 @@ public class EmployeeService : IEmployeeService
             });
         }
 
-        await _dbContext.SaveChangesAsync(ct);
+        try
+        {
+            await _dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Unique (CompanyId, UserId) / Email index lost a race with a concurrent request for the same person.
+            throw new InvalidOperationException($"User with email '{request.Email}' is already registered in this company.");
+        }
+
+        if (seatLock != null)
+        {
+            await seatLock.CommitAsync(ct);
+        }
 
         return new EmployeeDto(
             user.UserId,
@@ -166,6 +181,7 @@ public class EmployeeService : IEmployeeService
     public async Task<bool> SetEmployeeStatusAsync(Guid employeeUserId, bool isActive, CancellationToken ct = default)
     {
         var activeCompanyId = EnsureActiveTenant();
+        await using var seatLock = await BeginSeatLockAsync(activeCompanyId, ct);
 
         var companyUser = await _dbContext.CompanyUsers
             .FirstOrDefaultAsync(cu => cu.CompanyId == activeCompanyId && cu.UserId == employeeUserId, ct);
@@ -227,7 +243,30 @@ public class EmployeeService : IEmployeeService
         }
 
         await _dbContext.SaveChangesAsync(ct);
+
+        if (seatLock != null)
+        {
+            await seatLock.CommitAsync(ct);
+        }
         return true;
+    }
+
+    /// <summary>
+    /// Serializes seat-consuming changes (create / reactivate) per company so two concurrent requests cannot
+    /// both pass the MaxAdmins / MaxEmployees check. PostgreSQL: transaction-scoped advisory lock keyed on the
+    /// company id (released automatically on commit/rollback). Other providers (SQLite tests) are single-writer.
+    /// </summary>
+    private async Task<IDbContextTransaction?> BeginSeatLockAsync(Guid companyId, CancellationToken ct)
+    {
+        if (!_dbContext.Database.IsNpgsql() || _dbContext.Database.CurrentTransaction != null)
+        {
+            return null;
+        }
+
+        var transaction = await _dbContext.Database.BeginTransactionAsync(ct);
+        var lockKey = $"company-seats:{companyId:N}";
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({lockKey}))", ct);
+        return transaction;
     }
 
     private Guid EnsureActiveTenant()

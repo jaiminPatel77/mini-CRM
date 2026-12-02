@@ -38,22 +38,16 @@ interface NavItem {
             <span class="text-sm font-bold tracking-tight text-slate-900">Mini CRM</span>
           </div>
 
-          <!-- Company Selector Pill (Tenant users) -->
+          <!-- Company Pill (tenant of the current session) -->
           @if (!auth.isPlatformOwner()) {
-            <div class="flex items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-300 cursor-pointer">
+            <div class="flex items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs">
               <span class="flex h-4 w-4 items-center justify-center rounded bg-blue-600 text-[10px] font-bold text-white">+</span>
-              <span class="truncate max-w-[150px]">{{ auth.currentUser()?.companyName || 'HealthGrowth Services' }}</span>
-              <svg class="h-3 w-3 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-              </svg>
+              <span class="truncate max-w-[150px]">{{ auth.currentUser()?.companyName || 'Company' }}</span>
             </div>
           } @else {
-            <div class="flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50/60 px-2.5 py-1 text-xs font-semibold text-purple-800 shadow-2xs cursor-pointer">
+            <div class="flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50/60 px-2.5 py-1 text-xs font-semibold text-purple-800 shadow-2xs">
               <span class="text-purple-600">&#x1F451;</span>
               <span>Platform Owner</span>
-              <svg class="h-3 w-3 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-              </svg>
             </div>
           }
 
@@ -226,11 +220,8 @@ interface NavItem {
               <div class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-[11px] font-bold text-white shadow-2xs">
                 {{ user.fullName ? user.fullName.charAt(0) : 'U' }}
               </div>
-              <div class="flex items-center gap-1 cursor-pointer">
-                <span class="text-xs font-semibold text-slate-800">{{ user.fullName || 'Emily Carter' }}</span>
-                <svg class="h-3 w-3 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                </svg>
+              <div class="flex items-center gap-1">
+                <span class="text-xs font-semibold text-slate-800">{{ user.fullName || user.email }}</span>
               </div>
               <button
                 (click)="handleLogout()"
@@ -405,7 +396,7 @@ interface NavItem {
               </div>
               <div class="min-w-0 flex-1 text-xs">
                 <div class="font-bold text-slate-800 text-[11px] leading-tight">Mini CRM</div>
-                <div class="text-[10px] text-slate-400 leading-tight">v2.4.0</div>
+                <div class="text-[10px] text-slate-400 leading-tight">v{{ appVersion() }}</div>
               </div>
             </div>
           </div>
@@ -464,7 +455,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly notificationService = inject(NotificationService);
 
   readonly isElectron = this.bridge.isElectron;
-  readonly appVersion = signal<string>('2.4.0');
+  readonly appVersion = signal<string>('');
   readonly signalRState = signal<ConnectionState>('disconnected');
   readonly isNotificationOpen = signal<boolean>(false);
   readonly selectedNotification = signal<NotificationDto | null>(null);
@@ -476,8 +467,6 @@ export class ShellComponent implements OnInit, OnDestroy {
     { label: 'Kanban Board', route: '/kanban', iconName: 'kanban' },
     { label: 'Activity Timeline', route: '/activities', iconName: 'timeline' },
     { label: 'Comments / Notes', route: '/comments', iconName: 'comments' },
-    { label: 'Messages', route: '/dashboard', iconName: 'messages', badge: '3' },
-    { label: 'My Tasks', route: '/dashboard', iconName: 'tasks' },
   ];
 
   readonly adminNav: readonly NavItem[] = [
@@ -496,13 +485,6 @@ export class ShellComponent implements OnInit, OnDestroy {
     { label: 'Dashboard', route: '/dashboard', iconName: 'dashboard' },
     { label: 'Announcements', route: '/platform/announcements', iconName: 'announcements' },
     { label: 'Companies', route: '/platform', iconName: 'companies' },
-    { label: 'Provisioning', route: '/platform', iconName: 'provisioning' },
-    { label: 'Users', route: '/platform', iconName: 'users' },
-    { label: 'CRM Health', route: '/dashboard', iconName: 'health' },
-    { label: 'Integrations', route: '/dashboard', iconName: 'integrations' },
-    { label: 'Audit Logs', route: '/dashboard', iconName: 'audit' },
-    { label: 'Billing', route: '/dashboard', iconName: 'billing', badge: 'Future', badgeClass: 'bg-indigo-50 text-indigo-700' },
-    { label: 'Settings', route: '/dashboard', iconName: 'settings' },
   ];
 
   async ngOnInit(): Promise<void> {

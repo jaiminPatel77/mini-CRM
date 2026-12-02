@@ -8,6 +8,7 @@ public enum ActivityActionType
     Assigned = 4,
     CommentAdded = 5,
     WhatsAppMessageReceived = 6,
-    KanbanMoved = 7
+    KanbanMoved = 7,
+    WhatsAppMessageSent = 8
 }
 

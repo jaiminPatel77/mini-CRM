@@ -1,4 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
+import { CompanyEmployeeService } from '../../core/services/company-employee.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
@@ -52,6 +53,14 @@ describe('LeadsComponent', () => {
     getLeads: vi.fn().mockResolvedValue(mockPaginatedResult),
     createLead: vi.fn().mockResolvedValue(mockLead),
     exportLeads: vi.fn().mockResolvedValue(new Blob(['fake-excel-content'])),
+    exportAndSave: vi.fn().mockResolvedValue(true),
+  };
+
+  const mockEmployeeService = {
+    getEmployees: vi.fn().mockResolvedValue([
+      { userId: 'emp-1', fullName: 'Edward Employee', email: 'e@acme.com', role: 'Employee', isActive: true },
+      { userId: 'emp-2', fullName: 'Inactive Ivan', email: 'i@acme.com', role: 'Employee', isActive: false },
+    ]),
   };
 
   const mockAuthService = {
@@ -93,6 +102,7 @@ describe('LeadsComponent', () => {
         { provide: LeadsService, useValue: mockLeadsService },
         { provide: SignalRService, useValue: mockSignalRService },
         { provide: AuthService, useValue: mockAuthService },
+        { provide: CompanyEmployeeService, useValue: mockEmployeeService },
         { provide: ElectronBridgeService, useValue: mockBridgeService },
       ],
     }).compileComponents();
@@ -147,8 +157,50 @@ describe('LeadsComponent', () => {
 
   it('triggers export calls to leadsService with proper scope', async () => {
     await component.exportAll();
-    expect(mockLeadsService.exportLeads).toHaveBeenCalledWith(
+    expect(mockLeadsService.exportAndSave).toHaveBeenCalledWith(
       expect.objectContaining({ scope: ExportScope.All }),
     );
+    expect(component.exportError()).toBeNull();
+  });
+
+  it('shows a visible error when export is forbidden instead of failing silently', async () => {
+    mockLeadsService.exportAndSave.mockRejectedValueOnce({ status: 403 });
+    await component.exportAll();
+    expect(component.exportError()).toBe('Only Company Admins can export leads.');
+    expect(component.isExporting()).toBe(false);
+  });
+
+  it('sends assignee, date range and sort to the API and to filtered export', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(component.assignees().map((a) => a.userId)).toEqual(['emp-1']); // inactive members hidden
+
+    component.selectedAssigneeId = 'emp-1';
+    component.dateFrom = '2026-11-01';
+    component.dateTo = '2026-11-30';
+    component.sortBy('customerName');
+
+    const lastCall = mockLeadsService.getLeads.mock.calls.at(-1)![0];
+    expect(lastCall).toEqual(
+      expect.objectContaining({
+        assignedToUserId: 'emp-1',
+        dateFrom: new Date('2026-11-01T00:00:00').toISOString(),
+        dateTo: new Date('2026-11-30T23:59:59.999').toISOString(),
+        sortBy: 'customerName',
+        sortDescending: false,
+        pageNumber: 1,
+      }),
+    );
+    expect(component.hasActiveFilters()).toBe(true);
+
+    await component.exportFiltered();
+    expect(mockLeadsService.exportAndSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        scope: ExportScope.Filtered,
+        filter: expect.objectContaining({ assignedToUserId: 'emp-1', sortBy: 'customerName' }),
+      }),
+    );
+
+    component.clearFilters();
+    expect(component.hasActiveFilters()).toBe(false);
   });
 });

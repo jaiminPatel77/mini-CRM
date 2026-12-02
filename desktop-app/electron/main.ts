@@ -158,6 +158,12 @@ function createMainWindow(): void {
   });
 }
 
+/** Privileged IPC is only served to frames loaded from the app's own origin (or the dev server in dev mode). */
+function isTrustedSender(event: Electron.IpcMainInvokeEvent): boolean {
+  const url = event.senderFrame?.url ?? '';
+  return isDevMode ? url.startsWith(DEV_SERVER_URL) : url.startsWith(`${APP_SCHEME}://${APP_HOST}/`);
+}
+
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) {
     return;
@@ -167,15 +173,16 @@ app.whenReady().then(() => {
 
   const sessionFilePath = path.join(app.getPath('userData'), 'session.enc');
 
-  ipcMain.handle('auth:save-session', async (_event, sessionData: unknown) => {
+  ipcMain.handle('auth:save-session', async (event, sessionData: unknown) => {
+    if (!isTrustedSender(event)) return false;
     try {
-      const raw = JSON.stringify(sessionData);
-      if (safeStorage.isEncryptionAvailable()) {
-        const encrypted = safeStorage.encryptString(raw);
-        fs.writeFileSync(sessionFilePath, encrypted);
-      } else {
-        fs.writeFileSync(sessionFilePath, Buffer.from(raw, 'utf-8'));
+      // Never write the refresh token to disk in plaintext: without OS encryption the session is
+      // kept in memory only (the user signs in again after restarting the app).
+      if (!safeStorage.isEncryptionAvailable()) {
+        return false;
       }
+      const raw = JSON.stringify(sessionData);
+      fs.writeFileSync(sessionFilePath, safeStorage.encryptString(raw));
       return true;
     } catch (err) {
       console.error('Failed to save session:', err);
@@ -183,18 +190,13 @@ app.whenReady().then(() => {
     }
   });
 
-  ipcMain.handle('auth:load-session', async () => {
+  ipcMain.handle('auth:load-session', async (event) => {
+    if (!isTrustedSender(event)) return null;
     try {
-      if (!fs.existsSync(sessionFilePath)) {
+      if (!fs.existsSync(sessionFilePath) || !safeStorage.isEncryptionAvailable()) {
         return null;
       }
-      const encrypted = fs.readFileSync(sessionFilePath);
-      let raw: string;
-      if (safeStorage.isEncryptionAvailable()) {
-        raw = safeStorage.decryptString(encrypted);
-      } else {
-        raw = encrypted.toString('utf-8');
-      }
+      const raw = safeStorage.decryptString(fs.readFileSync(sessionFilePath));
       return JSON.parse(raw);
     } catch (err) {
       console.error('Failed to load session:', err);
@@ -202,7 +204,8 @@ app.whenReady().then(() => {
     }
   });
 
-  ipcMain.handle('auth:clear-session', async () => {
+  ipcMain.handle('auth:clear-session', async (event) => {
+    if (!isTrustedSender(event)) return false;
     try {
       if (fs.existsSync(sessionFilePath)) {
         fs.unlinkSync(sessionFilePath);
@@ -214,7 +217,8 @@ app.whenReady().then(() => {
     }
   });
 
-  ipcMain.handle('file:save-dialog', async (_event, options: { defaultPath?: string; data: number[] }) => {
+  ipcMain.handle('file:save-dialog', async (event, options: { defaultPath?: string; data: number[] }) => {
+    if (!isTrustedSender(event)) return { success: false, canceled: false, error: 'Untrusted sender' };
     try {
       const { dialog } = await import('electron');
       const win = mainWindow ?? BrowserWindow.getFocusedWindow();

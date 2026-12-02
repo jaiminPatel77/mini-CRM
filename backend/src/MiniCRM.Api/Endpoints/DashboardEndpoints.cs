@@ -14,12 +14,15 @@ public static class DashboardEndpoints
         // GET /api/v1/dashboard/summary
         group.MapGet("/summary", async (
             bool? assignedOnly,
+            int? utcOffsetMinutes,
             ClaimsPrincipal user,
             IDashboardService dashboardService,
             CancellationToken ct) =>
         {
             var userId = GetUserId(user);
-            var summary = await dashboardService.GetSummaryAsync(assignedOnly ?? false, userId, ct);
+            // Clamp to real-world offsets (UTC-14:00 .. UTC+14:00)
+            var offset = Math.Clamp(utcOffsetMinutes ?? 0, -14 * 60, 14 * 60);
+            var summary = await dashboardService.GetSummaryAsync(assignedOnly ?? false, userId, offset, ct);
             return Results.Ok(summary);
         });
 

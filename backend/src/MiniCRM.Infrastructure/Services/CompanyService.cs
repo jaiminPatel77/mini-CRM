@@ -99,7 +99,15 @@ public class CompanyService : ICompanyService
         };
         _dbContext.CompanyUserLimits.Add(limits);
 
-        await _dbContext.SaveChangesAsync(ct);
+        try
+        {
+            await _dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Unique index on CompanyCode (or the admin e-mail) lost a race with a concurrent provisioning request.
+            throw new InvalidOperationException($"Company code '{request.CompanyCode}' or admin e-mail is already registered.");
+        }
 
         return new CompanyDto(
             company.CompanyId,
@@ -121,7 +129,13 @@ public class CompanyService : ICompanyService
                 c.CompanyCode,
                 c.Status,
                 c.CompanyUsers.Count(cu => cu.IsActive),
-                c.CreatedAt))
+                c.CreatedAt,
+                // Primary (earliest-joined, active) administrator
+                c.CompanyUsers
+                    .Where(cu => cu.Role == CompanyRole.Admin && cu.IsActive)
+                    .OrderBy(cu => cu.JoinedAt)
+                    .Select(cu => cu.User!.Email)
+                    .FirstOrDefault()))
             .ToListAsync(ct);
 
         return companies;
@@ -162,33 +176,25 @@ public class CompanyService : ICompanyService
 
     public async Task<CompanyProfileDto?> GetCompanyProfileAsync(Guid companyId, CancellationToken ct = default)
     {
-        var company = await _dbContext.Companies
+        return await _dbContext.Companies
             .IgnoreQueryFilters()
-            .Include(c => c.CompanyUsers)
-            .Include(c => c.WhatsAppAccounts)
-            .FirstOrDefaultAsync(c => c.CompanyId == companyId, ct);
-
-        if (company == null)
-        {
-            return null;
-        }
-
-        return new CompanyProfileDto(
-            company.CompanyId,
-            company.CompanyName,
-            company.CompanyCode,
-            company.Status,
-            company.CreatedAt,
-            company.CompanyUsers.Count(u => u.IsActive),
-            company.WhatsAppAccounts.Count(w => w.Status == WhatsAppAccountStatus.Active));
+            .AsNoTracking()
+            .Where(c => c.CompanyId == companyId)
+            .Select(c => new CompanyProfileDto(
+                c.CompanyId,
+                c.CompanyName,
+                c.CompanyCode,
+                c.Status,
+                c.CreatedAt,
+                c.CompanyUsers.Count(u => u.IsActive),
+                c.WhatsAppAccounts.Count(w => w.Status == WhatsAppAccountStatus.Active)))
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<CompanyProfileDto?> UpdateCompanyProfileAsync(Guid companyId, UpdateCompanyProfileRequest request, CancellationToken ct = default)
     {
         var company = await _dbContext.Companies
             .IgnoreQueryFilters()
-            .Include(c => c.CompanyUsers)
-            .Include(c => c.WhatsAppAccounts)
             .FirstOrDefaultAsync(c => c.CompanyId == companyId, ct);
 
         if (company == null)
@@ -201,19 +207,17 @@ public class CompanyService : ICompanyService
             throw new InvalidOperationException("Company name cannot be empty.");
         }
 
-        company.CompanyName = request.CompanyName.Trim();
-        company.UpdatedAt = DateTime.UtcNow;
+        var name = request.CompanyName.Trim();
+        if (name.Length > 200)
+        {
+            throw new InvalidOperationException("Company name cannot exceed 200 characters.");
+        }
 
+        company.CompanyName = name;
+        company.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(ct);
 
-        return new CompanyProfileDto(
-            company.CompanyId,
-            company.CompanyName,
-            company.CompanyCode,
-            company.Status,
-            company.CreatedAt,
-            company.CompanyUsers.Count(u => u.IsActive),
-            company.WhatsAppAccounts.Count(w => w.Status == WhatsAppAccountStatus.Active));
+        return await GetCompanyProfileAsync(companyId, ct);
     }
 
     public async Task<PlatformDashboardSummaryDto> GetPlatformSummaryAsync(CancellationToken ct = default)
@@ -227,15 +231,28 @@ public class CompanyService : ICompanyService
         var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
         var recentProvisioning = await _dbContext.Companies.IgnoreQueryFilters().CountAsync(c => c.CreatedAt >= sevenDaysAgo, ct);
 
+        // WhatsApp sync health = share of webhook payloads received in the last 7 days that were routed
+        // successfully (Processed) out of those that reached a final state (Processed + Failed).
+        var inboxProcessed = await _dbContext.WhatsAppInbox.CountAsync(i => i.ReceivedAtUtc >= sevenDaysAgo && i.Status == WhatsAppInboxStatus.Processed, ct);
+        var inboxFailed = await _dbContext.WhatsAppInbox.CountAsync(i => i.ReceivedAtUtc >= sevenDaysAgo && i.Status == WhatsAppInboxStatus.Failed, ct);
+        var finalized = inboxProcessed + inboxFailed;
+        var syncHealth = finalized == 0 ? 100.0 : Math.Round(inboxProcessed * 100.0 / finalized, 1);
+
+        // Alerts = failed webhook payloads in the last 7 days + items stuck in Pending/Processing for > 15 minutes.
+        var stuckBefore = DateTime.UtcNow.AddMinutes(-15);
+        var stuck = await _dbContext.WhatsAppInbox.CountAsync(i =>
+            (i.Status == WhatsAppInboxStatus.Pending || i.Status == WhatsAppInboxStatus.Processing) && i.ReceivedAtUtc < stuckBefore, ct);
+        var systemAlerts = inboxFailed + stuck;
+
         return new PlatformDashboardSummaryDto(
             totalCompanies,
             activeCompanies,
             totalUsers,
             totalLeads,
             activeWhatsAppAccounts,
-            99.8,
+            syncHealth,
             recentProvisioning,
-            0);
+            systemAlerts);
     }
 
     public async Task<CompanyUserLimitsDto?> GetCompanyUserLimitsAsync(Guid companyId, CancellationToken ct = default)

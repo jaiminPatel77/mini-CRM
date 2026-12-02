@@ -23,8 +23,12 @@ import {
   LeadActivityDto,
   LeadDto,
   LeadStatus,
+  MessageDirection,
   MessageDto,
+  getActivityLabel,
+  normalizeActivityType,
   normalizeLeadStatus,
+  normalizeMessageDirection,
 } from '../../core/models/leads.models';
 import { AuthService } from '../../core/services/auth.service';
 import { CompanyEmployeeService } from '../../core/services/company-employee.service';
@@ -430,15 +434,43 @@ import { SignalRService } from '../../core/services/signalr.service';
               } @else {
                 <div class="chat-feed">
                   @for (msg of messages(); track msg.messageId) {
-                    <div class="chat-bubble-wrap" [class.inbound]="msg.direction === 1" [class.outbound]="msg.direction === 2">
+                    <div class="chat-bubble-wrap" [class.inbound]="!isOutbound(msg)" [class.outbound]="isOutbound(msg)">
                       <div class="chat-bubble">
                         <div class="chat-text">{{ msg.messageContent }}</div>
-                        <div class="chat-meta">{{ msg.receivedAt | date: 'shortTime' }}</div>
+                        <div class="chat-meta">
+                          {{ isOutbound(msg) ? 'Sent' : 'Received' }} &middot; {{ msg.receivedAt | date: 'MMM d, h:mm a' }}
+                        </div>
                       </div>
                     </div>
                   }
                 </div>
               }
+
+              <!-- Outbound WhatsApp reply (Meta Cloud API) -->
+              <div class="comment-input-card reply-card">
+                @if (replyError()) {
+                  <div class="reply-error" role="alert">{{ replyError() }}</div>
+                }
+                <textarea
+                  [(ngModel)]="replyText"
+                  rows="2"
+                  maxlength="4096"
+                  placeholder="Type a WhatsApp reply to this customer..."
+                  class="comment-textarea"
+                  [disabled]="isSendingReply()"
+                  aria-label="WhatsApp reply"
+                ></textarea>
+                <div class="comment-input-footer">
+                  <span class="char-counter">Sent from your connected WhatsApp Business number &middot; {{ replyText.length }} / 4096</span>
+                  <button
+                    class="post-comment-btn"
+                    [disabled]="!replyText.trim() || isSendingReply()"
+                    (click)="sendReply()"
+                  >
+                    {{ isSendingReply() ? 'Sending...' : 'Send WhatsApp' }}
+                  </button>
+                </div>
+              </div>
             </div>
           }
         </div>
@@ -491,6 +523,9 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly isLoadingActivities = signal(false);
   readonly isLoadingMessages = signal(false);
+  readonly isSendingReply = signal(false);
+  readonly replyError = signal<string | null>(null);
+  replyText = '';
   readonly isLoadingComments = signal(false);
   readonly isUpdatingStatus = signal(false);
   readonly isUpdatingAssignee = signal(false);
@@ -675,29 +710,40 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  getActionLabel(action: ActivityActionType): string {
-    switch (action) {
-      case ActivityActionType.LeadCreated:
-        return 'Lead Created';
-      case ActivityActionType.StatusChanged:
-        return 'Status Changed';
-      case ActivityActionType.LeadUpdated:
-        return 'Details Updated';
-      case ActivityActionType.Assigned:
-        return 'Assignment Changed';
-      case ActivityActionType.KanbanMoved:
-        return 'Moved on Kanban';
-      case ActivityActionType.CommentAdded:
-        return 'Internal Note Added';
-      case ActivityActionType.WhatsAppMessageReceived:
-        return 'WhatsApp Message';
-      default:
-        return 'Activity';
+  getActionLabel(action: ActivityActionType | string): string {
+    return getActivityLabel(action);
+  }
+
+  isOutbound(msg: MessageDto): boolean {
+    return normalizeMessageDirection(msg.direction) === MessageDirection.Outbound;
+  }
+
+  async sendReply(): Promise<void> {
+    const text = this.replyText.trim();
+    if (!this.lead || !text || this.isSendingReply()) return;
+
+    this.isSendingReply.set(true);
+    this.replyError.set(null);
+    try {
+      const sent = await this.leadsService.sendWhatsAppMessage(this.lead.id, text);
+      const current = this.messages();
+      if (!current.some((m) => m.messageId === sent.messageId)) {
+        this.messages.set([...current, sent]);
+      }
+      this.replyText = '';
+    } catch (err: unknown) {
+      const error = err as { error?: { message?: string }; status?: number };
+      this.replyError.set(
+        error?.error?.message ??
+          (error?.status === 0 ? 'Cannot reach the server. Check your connection.' : 'The WhatsApp reply could not be sent.'),
+      );
+    } finally {
+      this.isSendingReply.set(false);
     }
   }
 
-  getActionMarkerClass(action: ActivityActionType): string {
-    switch (action) {
+  getActionMarkerClass(action: ActivityActionType | string): string {
+    switch (normalizeActivityType(action)) {
       case ActivityActionType.LeadCreated:
         return 'created';
       case ActivityActionType.StatusChanged:
@@ -856,7 +902,7 @@ export class LeadDetailDrawerComponent implements OnInit, OnChanges, OnDestroy {
       const data = await this.leadsService.getLeadMessages(this.lead.id);
       this.messages.set(data);
     } catch {
-      // Handled silently
+      this.replyError.set('Could not load the WhatsApp conversation. Close and reopen the lead to retry.');
     } finally {
       this.isLoadingMessages.set(false);
     }

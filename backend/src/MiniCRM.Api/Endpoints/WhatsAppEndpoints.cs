@@ -78,6 +78,25 @@ public static class WhatsAppEndpoints
         })
         .RequireAuthorization("RequireCompanyAdmin");
 
+        // PATCH /api/v1/whatsapp/accounts/{id} (Company Admin only): rename, rotate/clear token, activate/suspend
+        accountsGroup.MapPatch("/{id:guid}", async (
+            Guid id,
+            UpdateWhatsAppAccountRequest request,
+            IWhatsAppAccountService accountService,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var updated = await accountService.UpdateAccountAsync(id, request, ct);
+                return updated != null ? Results.Ok(updated) : Results.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        })
+        .RequireAuthorization("RequireCompanyAdmin");
+
         // GET /api/v1/whatsapp/accounts (Company Members)
         accountsGroup.MapGet("/", async (
             ITenantContext tenantContext,

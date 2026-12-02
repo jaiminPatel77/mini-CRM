@@ -30,6 +30,9 @@ public class LeadCommentConfiguration : IEntityTypeConfiguration<LeadComment>
 
         builder.HasIndex(lc => new { lc.CompanyId, lc.LeadId, lc.CreatedAt });
 
+        // Company-wide notes feed (GET /api/v1/comments/recent)
+        builder.HasIndex(lc => new { lc.CompanyId, lc.CreatedAt });
+
         // Composite foreign key enforcing company match
         builder.HasOne(lc => lc.Lead)
             .WithMany(l => l.Comments)

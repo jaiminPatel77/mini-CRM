@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MiniCRM.Application.Common.Exceptions;
 using MiniCRM.Application.Common.Interfaces;
 using MiniCRM.Application.Leads.Models;
+using MiniCRM.Application.WhatsApp.Models;
 using MiniCRM.Domain.Enums;
 
 namespace MiniCRM.Api.Endpoints;
@@ -205,6 +206,44 @@ public static class LeadEndpoints
         {
             var messages = await messageService.GetMessagesByLeadIdAsync(id, Math.Clamp(limit ?? 50, 1, 200), ct);
             return Results.Ok(messages);
+        });
+
+        // POST /api/v1/leads/{id}/messages  (outbound WhatsApp reply; Employees only on their assigned leads)
+        group.MapPost("/{id:guid}/messages", async (
+            Guid id,
+            SendWhatsAppMessageRequest request,
+            ClaimsPrincipal user,
+            IMessageService messageService,
+            CancellationToken ct) =>
+        {
+            var userId = GetUserId(user);
+            if (!userId.HasValue)
+            {
+                return Results.Unauthorized();
+            }
+
+            try
+            {
+                var message = await messageService.SendWhatsAppReplyAsync(id, request.Body, userId.Value, ct);
+                return Results.Created($"/api/v1/leads/{id}/messages/{message.MessageId}", message);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+            catch (WhatsAppSendException ex)
+            {
+                // Upstream (Meta) rejected the send; surface its reason to the user.
+                return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status502BadGateway);
+            }
         });
 
         // POST /api/v1/leads/export (Company Admin only)

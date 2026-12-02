@@ -56,6 +56,12 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
         builder.HasIndex(l => new { l.CompanyId, l.AssignedToUserId });
         builder.HasIndex(l => new { l.CompanyId, l.CreatedAt });
 
+        // Lead list sorted by last WhatsApp activity
+        builder.HasIndex(l => new { l.CompanyId, l.LastMessageAt });
+
+        // Inbound WhatsApp matching (sender wa_id)
+        builder.HasIndex(l => new { l.CompanyId, l.WhatsAppUserId });
+
         builder.HasOne(l => l.Company)
             .WithMany()
             .HasForeignKey(l => l.CompanyId)

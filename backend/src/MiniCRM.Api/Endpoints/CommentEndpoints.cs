@@ -56,6 +56,18 @@ public static class CommentEndpoints
             }
         });
 
+        // GET /api/v1/comments/recent  (team notes feed for the Comments page)
+        app.MapGet("/api/v1/comments/recent", async (
+            int? limit,
+            ICommentService commentService,
+            CancellationToken ct) =>
+        {
+            var comments = await commentService.GetRecentCommentsAsync(Math.Clamp(limit ?? 50, 1, 200), ct);
+            return Results.Ok(comments);
+        })
+        .RequireAuthorization("RequireCompanyMember")
+        .WithTags("Lead Comments");
+
         return app;
     }
 

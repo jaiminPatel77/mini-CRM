@@ -1,12 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { RecentLeadDto } from '../../core/models/dashboard.models';
 import { CommentDto } from '../../core/models/leads.models';
 import { AuthService } from '../../core/services/auth.service';
-import { DashboardService } from '../../core/services/dashboard.service';
 import { LeadsService } from '../../core/services/leads.service';
+import { SignalRService } from '../../core/services/signalr.service';
+import { Subscription } from 'rxjs';
 
 interface FeedCommentItem {
   id: string;
@@ -169,12 +169,13 @@ interface FeedCommentItem {
     </div>
   `,
 })
-export class CommentsPageComponent implements OnInit {
-  private readonly dashboardService = inject(DashboardService);
+export class CommentsPageComponent implements OnInit, OnDestroy {
   private readonly leadsService = inject(LeadsService);
+  private readonly signalR = inject(SignalRService);
   readonly auth = inject(AuthService);
 
-  readonly leads = signal<RecentLeadDto[]>([]);
+  /** Leads the user may post on (most recent first; Employees only get their assigned leads from the API). */
+  readonly leads = signal<{ leadId: string; customerName: string; phoneNumber?: string }[]>([]);
   readonly commentsList = signal<FeedCommentItem[]>([]);
   readonly isSubmitting = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
@@ -183,43 +184,52 @@ export class CommentsPageComponent implements OnInit {
   selectedLeadId = '';
   noteBody = '';
 
+  private commentSub: Subscription | null = null;
+
   async ngOnInit(): Promise<void> {
     await this.loadData();
+
+    // Live updates: notes posted by teammates (or from the lead drawer) appear without a reload.
+    this.commentSub = this.signalR.leadCommentAdded$.subscribe((c) => {
+      if (this.commentsList().some((item) => item.id === c.commentId)) return;
+      const leadName = this.leads().find((l) => l.leadId === c.leadId)?.customerName ?? 'Lead';
+      this.commentsList.update((prev) => [
+        { id: c.commentId, leadId: c.leadId, leadName, authorName: c.authorUserName || 'Team Member', body: c.body, createdAt: c.createdAt },
+        ...prev,
+      ]);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.commentSub?.unsubscribe();
   }
 
   async loadData(): Promise<void> {
+    this.errorMessage.set(null);
     try {
-      const recent = await this.dashboardService.getRecentLeads(15);
-      this.leads.set(recent);
+      // One request each: the team feed (company-wide, newest first) and the lead picker.
+      const [feed, page] = await Promise.all([
+        this.leadsService.getRecentComments(50),
+        this.leadsService.getLeads({ pageNumber: 1, pageSize: 100, sortBy: 'createdAt', sortDescending: true }),
+      ]);
 
-      if (recent.length > 0 && !this.selectedLeadId) {
-        this.selectedLeadId = recent[0].leadId;
+      this.leads.set(page.items.map((l) => ({ leadId: l.id, customerName: l.customerName, phoneNumber: l.phoneNumber })));
+      if (page.items.length > 0 && !this.selectedLeadId) {
+        this.selectedLeadId = page.items[0].id;
       }
 
-      // Collect comments from top leads
-      const feed: FeedCommentItem[] = [];
-      for (const lead of recent.slice(0, 5)) {
-        try {
-          const comments = await this.leadsService.getComments(lead.leadId, 5);
-          for (const c of comments) {
-            feed.push({
-              id: c.commentId,
-              leadId: lead.leadId,
-              leadName: lead.customerName,
-              authorName: c.authorUserName || 'Team Member',
-              body: c.body,
-              createdAt: c.createdAt,
-            });
-          }
-        } catch {
-          // ignore single lead comment fetch failure
-        }
-      }
-
-      feed.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      this.commentsList.set(feed);
-    } catch (err) {
-      console.error('Failed to load feed:', err);
+      this.commentsList.set(
+        feed.map((c) => ({
+          id: c.commentId,
+          leadId: c.leadId,
+          leadName: c.leadCustomerName,
+          authorName: c.authorUserName || 'Team Member',
+          body: c.body,
+          createdAt: c.createdAt,
+        })),
+      );
+    } catch {
+      this.errorMessage.set('Failed to load team notes. Please refresh the page.');
     }
   }
 

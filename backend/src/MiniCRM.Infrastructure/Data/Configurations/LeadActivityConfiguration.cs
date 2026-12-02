@@ -35,6 +35,9 @@ public class LeadActivityConfiguration : IEntityTypeConfiguration<LeadActivity>
 
         builder.HasIndex(la => new { la.CompanyId, la.LeadId, la.CreatedAt });
 
+        // Company-wide timeline (dashboard recent activities, /activities page): ORDER BY CreatedAt DESC per tenant
+        builder.HasIndex(la => new { la.CompanyId, la.CreatedAt });
+
         // Composite foreign key enforcing company match
         builder.HasOne(la => la.Lead)
             .WithMany(l => l.Activities)

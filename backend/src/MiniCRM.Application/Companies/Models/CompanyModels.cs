@@ -24,7 +24,8 @@ public record CompanySummaryDto(
     string CompanyCode,
     CompanyStatus Status,
     int EmployeeCount,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? AdminEmail = null);
 
 public record UpdateCompanyStatusRequest(CompanyStatus Status);
 

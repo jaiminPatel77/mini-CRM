@@ -43,17 +43,28 @@ try
     builder.Services.AddSignalR();
     builder.Services.AddScoped<ICrmNotificationService, CrmNotificationService>();
 
-    // CORS for Electron (app://minicrm) and Angular dev server (http://localhost:4200)
+    // Outbound WhatsApp Cloud API client (typed HttpClient; tests replace the primary handler).
+    builder.Services.AddHttpClient<IWhatsAppMessageSender, MiniCRM.Infrastructure.Services.WhatsAppCloudApiSender>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+    });
+
+    // CORS for Electron (app://minicrm) and Angular dev server (http://localhost:4200).
+    // Extra exact origins (e.g. a staging web build) can be added via Cors:AllowedOrigins; empty by default.
+    var extraCorsOrigins = new HashSet<string>(
+        builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>(),
+        StringComparer.OrdinalIgnoreCase);
+
     builder.Services.AddCors(options =>
     {
         options.AddPolicy("DesktopAppPolicy", policy =>
         {
             policy.SetIsOriginAllowed(origin =>
             {
-                if (string.IsNullOrWhiteSpace(origin)) return false;
-                var uri = new Uri(origin);
+                if (string.IsNullOrWhiteSpace(origin) || !Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
                 return (uri.Scheme == "app" && uri.Host == "minicrm") ||
-                       (uri.Scheme == "http" && uri.Host == "localhost" && uri.Port == 4200);
+                       (uri.Scheme == "http" && uri.Host == "localhost" && uri.Port == 4200) ||
+                       extraCorsOrigins.Contains(origin.TrimEnd('/'));
             })
             .AllowAnyHeader()
             .AllowAnyMethod()

@@ -14,7 +14,8 @@ import {
   normalizeLeadStatus,
 } from '../../core/models/leads.models';
 import { AuthService } from '../../core/services/auth.service';
-import { ElectronBridgeService } from '../../core/services/electron-bridge.service';
+import { CompanyEmployeeService } from '../../core/services/company-employee.service';
+import { EmployeeDto } from '../../core/models/auth.models';
 import { LeadsService } from '../../core/services/leads.service';
 import { SignalRService } from '../../core/services/signalr.service';
 import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
@@ -53,7 +54,7 @@ import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
                       Export Selected ({{ selectedLeadIds().size }})
                     </button>
                   }
-                  @if (searchQuery || selectedStatus !== null) {
+                  @if (hasActiveFilters()) {
                     <button class="export-menu-item" (click)="exportFiltered()">
                       Export Filtered
                     </button>
@@ -89,11 +90,33 @@ import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
             }
           </select>
 
-          @if (searchQuery || selectedStatus !== null) {
+          @if (!isEmployee()) {
+            <select [(ngModel)]="selectedAssigneeId" (ngModelChange)="onSearchChange()" class="filter-select" aria-label="Filter by assignee">
+              <option [ngValue]="null">All Assignees</option>
+              @for (emp of assignees(); track emp.userId) {
+                <option [ngValue]="emp.userId">{{ emp.fullName }}</option>
+              }
+            </select>
+          }
+
+          <label class="date-filter">
+            <span>From</span>
+            <input type="date" [(ngModel)]="dateFrom" (ngModelChange)="onSearchChange()" class="filter-select" aria-label="Created from" />
+          </label>
+          <label class="date-filter">
+            <span>To</span>
+            <input type="date" [(ngModel)]="dateTo" (ngModelChange)="onSearchChange()" class="filter-select" aria-label="Created to" />
+          </label>
+
+          @if (hasActiveFilters()) {
             <button class="clear-filters-btn" (click)="clearFilters()">Clear Filters</button>
           }
         </div>
       </div>
+
+      @if (exportError()) {
+        <div class="error-state" role="alert">{{ exportError() }}</div>
+      }
 
       <!-- Leads Data Table -->
       <div class="table-card">
@@ -106,7 +129,7 @@ import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
             <div class="empty-icon">👥</div>
             <h3>No leads found</h3>
             <p>
-              @if (searchQuery || selectedStatus !== null) {
+              @if (hasActiveFilters()) {
                 Try adjusting your search query or filters.
               } @else {
                 Click "+ Add Lead" to record your first customer lead.
@@ -125,11 +148,19 @@ import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
                     aria-label="Select all leads on page"
                   />
                 </th>
-                <th>Customer</th>
-                <th>Status</th>
+                <th>
+                  <button class="sort-btn" (click)="sortBy('customerName')">Customer {{ sortIndicator('customerName') }}</button>
+                </th>
+                <th>
+                  <button class="sort-btn" (click)="sortBy('status')">Status {{ sortIndicator('status') }}</button>
+                </th>
                 <th>Assigned To</th>
-                <th>Last Message</th>
-                <th>Created Date</th>
+                <th>
+                  <button class="sort-btn" (click)="sortBy('lastMessageAt')">Last Message {{ sortIndicator('lastMessageAt') }}</button>
+                </th>
+                <th>
+                  <button class="sort-btn" (click)="sortBy('createdAt')">Created Date {{ sortIndicator('createdAt') }}</button>
+                </th>
                 <th class="text-right">Actions</th>
               </tr>
             </thead>
@@ -641,6 +672,26 @@ import { LeadDetailDrawerComponent } from './lead-detail-drawer.component';
         gap: 0.75rem;
         margin-top: 1rem;
       }
+      .sort-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        text-transform: inherit;
+        letter-spacing: inherit;
+      }
+      .sort-btn:hover {
+        color: #2563eb;
+      }
+      .date-filter {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.75rem;
+        color: #64748b;
+      }
       .btn-cancel {
         background: #f1f5f9;
         border: 1px solid #cbd5e1;
@@ -657,7 +708,7 @@ export class LeadsComponent implements OnInit, OnDestroy {
   private readonly leadsService = inject(LeadsService);
   private readonly signalR = inject(SignalRService);
   private readonly auth = inject(AuthService);
-  private readonly bridge = inject(ElectronBridgeService);
+  private readonly employeeService = inject(CompanyEmployeeService);
 
   private readonly subs: Subscription[] = [];
 
@@ -674,9 +725,17 @@ export class LeadsComponent implements OnInit, OnDestroy {
   readonly isExporting = signal(false);
   readonly showExportMenu = signal(false);
 
-  // Filters
+  // Filters & sorting
   searchQuery = '';
   selectedStatus: LeadStatus | null = null;
+  selectedAssigneeId: string | null = null;
+  dateFrom = '';
+  dateTo = '';
+  readonly sortField = signal<string>('createdAt');
+  readonly sortDescending = signal(true);
+  readonly assignees = signal<EmployeeDto[]>([]);
+  readonly exportError = signal<string | null>(null);
+  readonly isEmployee = computed(() => this.auth.isEmployee());
 
   // Selected lead for detail drawer
   readonly selectedLead = signal<LeadDto | null>(null);
@@ -704,6 +763,52 @@ export class LeadsComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.loadLeads();
     this.setupSignalR();
+    if (!this.auth.isEmployee()) {
+      void this.loadAssignees();
+    }
+  }
+
+  private async loadAssignees(): Promise<void> {
+    try {
+      const list = await this.employeeService.getEmployees();
+      this.assignees.set(list.filter((e) => e.isActive));
+    } catch {
+      // The assignee filter is optional; the list itself still loads.
+      this.assignees.set([]);
+    }
+  }
+
+  hasActiveFilters(): boolean {
+    return Boolean(this.searchQuery || this.selectedStatus !== null || this.selectedAssigneeId || this.dateFrom || this.dateTo);
+  }
+
+  /** Current filter in API shape. Dates are the user's local calendar days, sent as UTC instants. */
+  private buildFilter(): LeadFilterParams {
+    return {
+      search: this.searchQuery || undefined,
+      status: this.selectedStatus ?? undefined,
+      assignedToUserId: this.selectedAssigneeId ?? undefined,
+      dateFrom: this.dateFrom ? new Date(`${this.dateFrom}T00:00:00`).toISOString() : undefined,
+      dateTo: this.dateTo ? new Date(`${this.dateTo}T23:59:59.999`).toISOString() : undefined,
+      sortBy: this.sortField(),
+      sortDescending: this.sortDescending(),
+    };
+  }
+
+  sortBy(field: string): void {
+    if (this.sortField() === field) {
+      this.sortDescending.update((d) => !d);
+    } else {
+      this.sortField.set(field);
+      this.sortDescending.set(field === 'createdAt' || field === 'lastMessageAt');
+    }
+    this.currentPage.set(1);
+    void this.loadLeads();
+  }
+
+  sortIndicator(field: string): string {
+    if (this.sortField() !== field) return '';
+    return this.sortDescending() ? '▼' : '▲';
   }
 
   ngOnDestroy(): void {
@@ -756,8 +861,7 @@ export class LeadsComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
 
     const filter: LeadFilterParams = {
-      search: this.searchQuery || undefined,
-      status: this.selectedStatus ?? undefined,
+      ...this.buildFilter(),
       pageNumber: this.currentPage(),
       pageSize: 20,
     };
@@ -782,6 +886,9 @@ export class LeadsComponent implements OnInit, OnDestroy {
   clearFilters(): void {
     this.searchQuery = '';
     this.selectedStatus = null;
+    this.selectedAssigneeId = null;
+    this.dateFrom = '';
+    this.dateTo = '';
     this.currentPage.set(1);
     void this.loadLeads();
   }
@@ -918,35 +1025,21 @@ export class LeadsComponent implements OnInit, OnDestroy {
   private async triggerExport(scope: ExportScope): Promise<void> {
     this.showExportMenu.set(false);
     this.isExporting.set(true);
-
-    const filter: LeadFilterParams = {
-      search: this.searchQuery || undefined,
-      status: this.selectedStatus ?? undefined,
-    };
+    this.exportError.set(null);
 
     const request: ExportLeadsRequest = {
       scope,
       selectedLeadIds: scope === ExportScope.Selected ? Array.from(this.selectedLeadIds()) : undefined,
-      filter: scope === ExportScope.Filtered ? filter : undefined,
+      filter: scope === ExportScope.Filtered ? this.buildFilter() : undefined,
     };
 
     try {
-      const blob = await this.leadsService.exportLeads(request);
-      const defaultFilename = `leads_export_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.xlsx`;
-
-      if (this.bridge.isElectron) {
-        const buffer = await blob.arrayBuffer();
-        await this.bridge.saveExcel(defaultFilename, buffer);
-      } else {
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = defaultFilename;
-        a.click();
-        window.URL.revokeObjectURL(url);
-      }
-    } catch (err) {
-      console.error('Export failed:', err);
+      await this.leadsService.exportAndSave(request);
+    } catch (err: unknown) {
+      const error = err as { status?: number };
+      this.exportError.set(
+        error?.status === 403 ? 'Only Company Admins can export leads.' : 'Export failed. Please try again.',
+      );
     } finally {
       this.isExporting.set(false);
     }

@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IWhatsAppWebhookService, WhatsAppWebhookService>();
         services.AddScoped<IWhatsAppInboxProcessor, WhatsAppInboxProcessor>();
         services.AddScoped<IWhatsAppAccountService, WhatsAppAccountService>();
+        services.AddSingleton<IWhatsAppTokenProtector, WhatsAppTokenProtector>();
         services.AddHostedService<WhatsAppInboxBackgroundWorker>();
         services.TryAddScoped<ICrmNotificationService, NoOpCrmNotificationService>();
         services.AddScoped<IAnnouncementService, AnnouncementService>();

@@ -19,7 +19,9 @@ export class DashboardService {
   private readonly platformBaseUrl = `${environment.apiBaseUrl}/api/v1/platform`;
 
   getSummary(assignedOnly: boolean = false): Promise<DashboardSummaryDto> {
-    const url = assignedOnly ? `${this.baseUrl}/summary?assignedOnly=true` : `${this.baseUrl}/summary`;
+    // "Today" / "this week" are the user's local calendar days, not UTC days.
+    const utcOffsetMinutes = -new Date().getTimezoneOffset();
+    const url = `${this.baseUrl}/summary?assignedOnly=${assignedOnly}&utcOffsetMinutes=${utcOffsetMinutes}`;
     return firstValueFrom(this.http.get<DashboardSummaryDto>(url));
   }
 

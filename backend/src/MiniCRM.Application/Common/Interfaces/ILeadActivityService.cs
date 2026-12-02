@@ -12,5 +12,8 @@ public interface ILeadActivityService
 public interface IMessageService
 {
     Task<IReadOnlyList<MessageDto>> GetMessagesByLeadIdAsync(Guid leadId, int limit = 50, CancellationToken ct = default);
+
+    /// <summary>Sends a WhatsApp text reply to the lead via the Cloud API and records it as an outbound message.</summary>
+    Task<MessageDto> SendWhatsAppReplyAsync(Guid leadId, string body, Guid actorUserId, CancellationToken ct = default);
 }
 

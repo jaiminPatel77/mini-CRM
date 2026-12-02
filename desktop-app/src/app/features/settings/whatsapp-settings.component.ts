@@ -6,6 +6,7 @@ import {
   RegisterWhatsAppAccountRequest,
   WhatsAppAccountDto,
   WhatsAppSettingsService,
+  UpdateWhatsAppAccountRequest,
 } from '../../core/services/whatsapp-settings.service';
 
 @Component({
@@ -34,10 +35,18 @@ import {
       <div class="info-card">
         <div class="info-icon">⚡</div>
         <div class="info-content">
-          <h3>Meta Cloud API Integration Active</h3>
+          <h3>Meta Cloud API Webhook</h3>
           <p>
-            Incoming WhatsApp enquiries from registered numbers automatically provision customer leads into your CRM pipeline. Inbound webhook endpoint:
-            <code>/api/v1/webhooks/whatsapp</code> (HMAC-SHA256 signature verification enforced).
+            Incoming WhatsApp enquiries to your registered numbers create or update leads automatically. In the Meta App
+            Dashboard (WhatsApp &rarr; Configuration) set the <strong>Callback URL</strong> to:
+          </p>
+          <div class="webhook-url-row">
+            <code class="webhook-url">{{ webhookUrl }}</code>
+            <button type="button" class="copy-btn" (click)="copyWebhookUrl()">{{ copied() ? 'Copied' : 'Copy' }}</button>
+          </div>
+          <p class="text-xs">
+            Subscribe to the <code>messages</code> field. The verify token and app secret are configured on the server by
+            your platform operator; every webhook is checked with an HMAC-SHA256 signature.
           </p>
         </div>
       </div>
@@ -62,7 +71,11 @@ import {
                 <th>Phone Number ID</th>
                 <th>WABA ID</th>
                 <th>Status</th>
+                <th>Replies</th>
                 <th>Connected Since</th>
+                @if (isAdmin()) {
+                  <th class="text-right">Actions</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -77,8 +90,44 @@ import {
                       {{ (acc.status === 'Active' || acc.status === 1) ? 'Active' : 'Disconnected' }}
                     </span>
                   </td>
+                  <td>
+                    <span class="badge" [class.badge-active]="acc.hasAccessToken" [class.badge-inactive]="!acc.hasAccessToken"
+                      [title]="acc.hasAccessToken ? 'An access token is stored (encrypted); agents can reply from leads.' : 'No access token: inbound only.'">
+                      {{ acc.hasAccessToken ? 'Enabled' : 'Inbound only' }}
+                    </span>
+                  </td>
                   <td>{{ acc.createdAt | date:'mediumDate' }}</td>
+                  @if (isAdmin()) {
+                    <td class="text-right whitespace-nowrap">
+                      <button class="link-btn" (click)="startTokenEdit(acc)" [disabled]="updatingId() === acc.whatsAppAccountId">
+                        {{ acc.hasAccessToken ? 'Replace token' : 'Add token' }}
+                      </button>
+                      <button class="link-btn" (click)="toggleStatus(acc)" [disabled]="updatingId() === acc.whatsAppAccountId">
+                        {{ isActive(acc) ? 'Suspend' : 'Activate' }}
+                      </button>
+                    </td>
+                  }
                 </tr>
+                @if (tokenEditId() === acc.whatsAppAccountId) {
+                  <tr class="token-edit-row">
+                    <td colspan="8">
+                      <div class="token-edit">
+                        <input
+                          type="password"
+                          [(ngModel)]="tokenDraft"
+                          autocomplete="off"
+                          placeholder="Paste the permanent System User access token"
+                          aria-label="WhatsApp access token"
+                        />
+                        <button class="primary-btn" (click)="saveToken(acc)" [disabled]="!tokenDraft.trim() || updatingId() === acc.whatsAppAccountId">Save</button>
+                        @if (acc.hasAccessToken) {
+                          <button class="link-btn" (click)="clearToken(acc)" [disabled]="updatingId() === acc.whatsAppAccountId">Remove token</button>
+                        }
+                        <button class="link-btn" (click)="cancelTokenEdit()">Cancel</button>
+                      </div>
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -296,6 +345,46 @@ import {
         color: #166534;
         border: 1px solid #bbf7d0;
       }
+      .webhook-url-row {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0.4rem 0;
+        flex-wrap: wrap;
+      }
+      .webhook-url {
+        user-select: all;
+        word-break: break-all;
+      }
+      .copy-btn,
+      .link-btn {
+        background: none;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 0.2rem 0.6rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #2563eb;
+        cursor: pointer;
+        margin-left: 0.25rem;
+      }
+      .link-btn:disabled,
+      .copy-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .token-edit {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      .token-edit input {
+        flex: 1;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 0.4rem 0.6rem;
+        font-size: 0.8rem;
+      }
       .primary-btn {
         background: #0284c7;
         color: #ffffff;
@@ -416,6 +505,77 @@ export class WhatsAppSettingsComponent implements OnInit {
   readonly showModal = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
+  readonly copied = signal(false);
+  readonly updatingId = signal<string | null>(null);
+  readonly tokenEditId = signal<string | null>(null);
+  tokenDraft = '';
+
+  get webhookUrl(): string {
+    return this.whatsappService.webhookUrl;
+  }
+
+  isActive(acc: WhatsAppAccountDto): boolean {
+    return acc.status === 'Active' || acc.status === 1;
+  }
+
+  async copyWebhookUrl(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.webhookUrl);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    } catch {
+      this.errorMessage.set('Could not access the clipboard. Select the URL and copy it manually.');
+    }
+  }
+
+  startTokenEdit(acc: WhatsAppAccountDto): void {
+    this.tokenDraft = '';
+    this.tokenEditId.set(acc.whatsAppAccountId);
+  }
+
+  cancelTokenEdit(): void {
+    this.tokenDraft = '';
+    this.tokenEditId.set(null);
+  }
+
+  async saveToken(acc: WhatsAppAccountDto): Promise<void> {
+    const token = this.tokenDraft.trim();
+    if (!token) return;
+    await this.applyUpdate(acc, { accessToken: token }, `Access token saved for "${acc.displayName}". Replies are enabled.`);
+    this.cancelTokenEdit();
+  }
+
+  async clearToken(acc: WhatsAppAccountDto): Promise<void> {
+    await this.applyUpdate(acc, { accessToken: '' }, `Access token removed for "${acc.displayName}". The number is now inbound only.`);
+    this.cancelTokenEdit();
+  }
+
+  async toggleStatus(acc: WhatsAppAccountDto): Promise<void> {
+    const next = this.isActive(acc) ? 'Suspended' : 'Active';
+    await this.applyUpdate(
+      acc,
+      { status: next },
+      next === 'Active'
+        ? `"${acc.displayName}" is active again.`
+        : `"${acc.displayName}" is suspended. Incoming messages to this number are no longer turned into leads.`,
+    );
+  }
+
+  private async applyUpdate(acc: WhatsAppAccountDto, request: UpdateWhatsAppAccountRequest, success: string): Promise<void> {
+    this.updatingId.set(acc.whatsAppAccountId);
+    this.errorMessage.set(null);
+    this.successMessage.set(null);
+    try {
+      const updated = await this.whatsappService.updateAccount(acc.whatsAppAccountId, request);
+      this.accounts.update((list) => list.map((a) => (a.whatsAppAccountId === updated.whatsAppAccountId ? updated : a)));
+      this.successMessage.set(success);
+    } catch (err: unknown) {
+      const error = err as { error?: { message?: string } };
+      this.errorMessage.set(error?.error?.message ?? 'Failed to update the WhatsApp account.');
+    } finally {
+      this.updatingId.set(null);
+    }
+  }
 
   newAccount: RegisterWhatsAppAccountRequest = {
     displayName: '',
@@ -426,7 +586,7 @@ export class WhatsAppSettingsComponent implements OnInit {
   };
 
   get isAdmin(): () => boolean {
-    return () => this.auth.isCompanyAdmin() || this.auth.isPlatformOwner();
+    return () => this.auth.isCompanyAdmin();
   }
 
   ngOnInit(): void {

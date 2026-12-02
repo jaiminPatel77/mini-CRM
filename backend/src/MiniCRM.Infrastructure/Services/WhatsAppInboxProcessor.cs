@@ -58,7 +58,9 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
     public async Task<bool> ProcessInboxItemAsync(Guid inboxId, CancellationToken ct = default)
     {
         var item = await _db.WhatsAppInbox.FirstOrDefaultAsync(i => i.InboxId == inboxId, ct);
-        if (item == null || item.Status == WhatsAppInboxStatus.Processed)
+        // Processed and Failed are terminal. A Failed item (retries exhausted or unroutable) is only
+        // re-run after an operator deliberately resets it to Pending.
+        if (item == null || item.Status is WhatsAppInboxStatus.Processed or WhatsAppInboxStatus.Failed)
         {
             return false;
         }
@@ -80,6 +82,9 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
                 await _db.SaveChangesAsync(ct);
                 return true;
             }
+
+            var routedChanges = 0;
+            var unroutable = new List<string>();
 
             foreach (var entry in payload.Entry)
             {
@@ -105,14 +110,21 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
 
                     if (account == null)
                     {
-                        item.Status = WhatsAppInboxStatus.Failed;
-                        item.ErrorMessage = $"Unknown WhatsApp account with PhoneNumberId '{phoneNumberId}'. Webhook flagged without misrouting.";
-                        item.ProcessedAtUtc = DateTime.UtcNow;
-                        await _db.SaveChangesAsync(ct);
-                        _logger.LogWarning("Inbox item {InboxId} failed: PhoneNumberId '{PhoneNumberId}' is not mapped to any company.", inboxId, phoneNumberId);
-                        return false;
+                        // Never guess a tenant: skip this change, keep processing the others in the payload.
+                        unroutable.Add($"Unknown WhatsApp account with PhoneNumberId '{phoneNumberId}'");
+                        _logger.LogWarning("Inbox item {InboxId}: PhoneNumberId '{PhoneNumberId}' is not mapped to any company.", inboxId, phoneNumberId);
+                        continue;
                     }
 
+                    if (account.Status != WhatsAppAccountStatus.Active)
+                    {
+                        unroutable.Add($"WhatsApp account with PhoneNumberId '{phoneNumberId}' is {account.Status}");
+                        _logger.LogWarning("Inbox item {InboxId}: PhoneNumberId '{PhoneNumberId}' belongs to a {Status} account; change skipped.",
+                            inboxId, phoneNumberId, account.Status);
+                        continue;
+                    }
+
+                    routedChanges++;
                     var companyId = account.CompanyId;
 
                     // Build contacts map: WaId -> Profile Name
@@ -139,7 +151,18 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
                 }
             }
 
+            if (routedChanges == 0 && unroutable.Count > 0)
+            {
+                // Nothing in the payload could be routed: keep it as Failed for operator review/replay.
+                item.Status = WhatsAppInboxStatus.Failed;
+                item.ErrorMessage = Truncate(string.Join("; ", unroutable) + ". Webhook flagged without misrouting.");
+                item.ProcessedAtUtc = DateTime.UtcNow;
+                await _db.SaveChangesAsync(ct);
+                return false;
+            }
+
             item.Status = WhatsAppInboxStatus.Processed;
+            item.ErrorMessage = unroutable.Count > 0 ? Truncate("Partially routed: " + string.Join("; ", unroutable)) : null;
             item.ProcessedAtUtc = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
             return true;
@@ -205,10 +228,12 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
         var senderName = contactsMap.GetValueOrDefault(senderPhone) ?? senderPhone;
 
         // Find or create lead
+        // WhatsApp "from" is digits only (e.g. 919876543210); manually created leads are often saved as "+919876543210".
+        var senderPhoneE164 = "+" + senderPhone;
         var lead = await _db.Leads
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(l => l.CompanyId == companyId &&
-                (l.PhoneNumber == senderPhone || l.WhatsAppUserId == senderPhone), ct);
+                (l.WhatsAppUserId == senderPhone || l.PhoneNumber == senderPhone || l.PhoneNumber == senderPhoneE164), ct);
 
         bool isNewLead = false;
         LeadActivity? creationActivity = null;
@@ -252,6 +277,8 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
         else
         {
             // Existing lead: update LastMessage fields without touching user-chosen status
+            lead.WhatsAppUserId ??= senderPhone;
+            lead.WhatsAppAccountId ??= account.WhatsAppAccountId;
             lead.LastMessage = content;
             if (lead.LastMessageAt == null || messageTimeUtc >= lead.LastMessageAt.Value)
             {
@@ -370,6 +397,8 @@ public class WhatsAppInboxProcessor : IWhatsAppInboxProcessor
             _logger.LogError(ex, "Failed to publish SignalR notifications for message {MessageId}.", messageEntity.MessageId);
         }
     }
+
+    private static string Truncate(string value) => value.Length > 1900 ? value[..1900] : value;
 
     private static (string Content, MessageType Type, string? MediaId) ExtractMessageContent(WhatsAppWebhookMessage msg)
     {

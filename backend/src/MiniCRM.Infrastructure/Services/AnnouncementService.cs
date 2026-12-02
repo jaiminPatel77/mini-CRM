@@ -136,23 +136,31 @@ public class AnnouncementService : IAnnouncementService
 
     public async Task<IReadOnlyList<AnnouncementDto>> GetPlatformAnnouncementsAsync(CancellationToken ct = default)
     {
+        // Aggregate counts in SQL: loading every UserNotification row grows with (announcements x users).
         var announcements = await _dbContext.Announcements
             .IgnoreQueryFilters()
-            .Include(a => a.CompanyTargets)
-            .Include(a => a.UserNotifications)
+            .AsNoTracking()
             .OrderByDescending(a => a.CreatedAt)
+            .Select(a => new
+            {
+                Announcement = a,
+                TargetCount = a.CompanyTargets.Count,
+                Delivered = a.UserNotifications.Count,
+                Read = a.UserNotifications.Count(n => n.IsRead)
+            })
             .ToListAsync(ct);
 
         var totalCompanies = await _dbContext.Companies.IgnoreQueryFilters().CountAsync(c => c.Status == CompanyStatus.Active, ct);
 
-        return announcements.Select(a =>
+        return announcements.Select(row =>
         {
+            var a = row.Announcement;
             var companyCount = a.TargetScope == AnnouncementTargetScope.AllCompanies
                 ? totalCompanies
-                : a.CompanyTargets.Count;
+                : row.TargetCount;
 
-            var delivered = a.UserNotifications.Count;
-            var read = a.UserNotifications.Count(n => n.IsRead);
+            var delivered = row.Delivered;
+            var read = row.Read;
 
             return new AnnouncementDto(
                 a.AnnouncementId,
