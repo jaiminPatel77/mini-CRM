@@ -6,7 +6,9 @@ import { PlatformDashboardSummaryDto } from '../../../core/models/dashboard.mode
 import { AuthService } from '../../../core/services/auth.service';
 import { DashboardService } from '../../../core/services/dashboard.service';
 import { PlatformService } from '../../../core/services/platform.service';
-import { avatarColor, formatRelative, initials } from '../dashboard-widgets';
+import { avatarColor, failedSections, failedSectionsMessage, formatRelative, initials } from '../dashboard-widgets';
+
+const SECTION_LABELS: Record<string, string> = { summary: 'platform metrics', companies: 'companies' };
 
 /**
  * Platform Owner dashboard: platform-wide metrics from /platform/dashboard/summary and the tenant list
@@ -203,14 +205,14 @@ export class PlatformOwnerDashboardComponent implements OnInit {
     this.isLoading.set(true);
     this.errorMessage.set(null);
     try {
-      const [sum, companies] = await Promise.all([
+      // Metrics and the company list load independently so one failure never blanks the other.
+      const [sum, companies] = await Promise.allSettled([
         this.dashboardService.getPlatformSummary(),
         this.platformService.getCompanies(),
       ]);
-      this.summary.set(sum);
-      this.companies.set(companies);
-    } catch {
-      this.errorMessage.set('Platform data could not be loaded. Use Refresh to try again.');
+      if (sum.status === 'fulfilled') this.summary.set(sum.value);
+      if (companies.status === 'fulfilled') this.companies.set(companies.value);
+      this.errorMessage.set(failedSectionsMessage(failedSections({ summary: sum, companies }), SECTION_LABELS));
     } finally {
       this.isLoading.set(false);
     }

@@ -13,7 +13,23 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import { DashboardService } from '../../../core/services/dashboard.service';
 import { LeadsService } from '../../../core/services/leads.service';
-import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboard-widgets';
+import {
+  avatarColor,
+  buildPipeline,
+  failedSections,
+  failedSectionsMessage,
+  formatRelative,
+  initials,
+  kpiValue,
+} from '../dashboard-widgets';
+
+const SECTION_LABELS: Record<string, string> = {
+  summary: 'lead totals',
+  leads: 'my leads',
+  activity: 'activity',
+  notes: 'notes',
+  followUps: 'follow-ups',
+};
 
 /**
  * Employee dashboard. The API scopes every query to leads assigned to the signed-in employee
@@ -63,7 +79,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <a routerLink="/leads" class="text-[11px] font-semibold text-blue-600 hover:underline">View all</a>
           </div>
           @if (myLeads().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">{{ isLoading() ? 'Loading…' : 'No leads are assigned to you yet.' }}</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ isLoading() ? 'Loading…' : failed().has('leads') ? 'Your leads could not be loaded.' : 'No leads are assigned to you yet.' }}</p>
           } @else {
             <table class="mt-2 w-full text-left text-[11px]">
               <thead class="text-slate-400">
@@ -126,7 +142,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <span class="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700">{{ summary()?.followUpCount ?? 0 }}</span>
           </div>
           @if (followUps().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">Nothing waiting for follow-up.</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ failed().has('followUps') ? 'Follow-ups could not be loaded.' : 'Nothing waiting for follow-up.' }}</p>
           } @else {
             <ul class="mt-2 divide-y divide-slate-50">
               @for (lead of followUps(); track lead.id) {
@@ -149,7 +165,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <a routerLink="/activities" class="text-[11px] font-semibold text-blue-600 hover:underline">View all</a>
           </div>
           @if (recentActivities().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">No activity yet.</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ failed().has('activity') ? 'Activity could not be loaded.' : 'No activity yet.' }}</p>
           } @else {
             <ul class="mt-2 space-y-2">
               @for (act of recentActivities(); track act.activityId) {
@@ -175,7 +191,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <a routerLink="/comments" class="text-[11px] font-semibold text-blue-600 hover:underline">View all</a>
           </div>
           @if (recentNotes().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">No notes yet.</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ failed().has('notes') ? 'Notes could not be loaded.' : 'No notes yet.' }}</p>
           } @else {
             <ul class="mt-2 space-y-2.5">
               @for (note of recentNotes(); track note.commentId) {
@@ -220,16 +236,18 @@ export class EmployeeDashboardComponent implements OnInit {
   readonly followUps = signal<LeadDto[]>([]);
   readonly isLoading = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  /** Sections whose last load failed; each keeps showing its previous data. */
+  readonly failed = signal<ReadonlySet<string>>(new Set());
 
   readonly kpis = computed(() => {
     const s = this.summary();
     return [
-      { label: 'My Leads', value: s?.totalLeads ?? 0, hint: `${s?.leadsCreatedThisWeek ?? 0} new this week` },
-      { label: 'New', value: s?.newCount ?? 0, hint: `${s?.leadsCreatedToday ?? 0} today` },
-      { label: 'Follow-up', value: s?.followUpCount ?? 0, hint: 'Waiting on me' },
-      { label: 'Contacted', value: s?.contactedCount ?? 0, hint: 'In progress' },
-      { label: 'Converted', value: s?.convertedCount ?? 0, hint: `${s?.conversionRate ?? 0}% conversion` },
-      { label: 'WhatsApp Messages', value: s?.totalMessages ?? 0, hint: 'On my leads' },
+      { label: 'My Leads', value: kpiValue(!!s, s?.totalLeads), hint: `${s?.leadsCreatedThisWeek ?? 0} new this week` },
+      { label: 'New', value: kpiValue(!!s, s?.newCount), hint: `${s?.leadsCreatedToday ?? 0} today` },
+      { label: 'Follow-up', value: kpiValue(!!s, s?.followUpCount), hint: 'Waiting on me' },
+      { label: 'Contacted', value: kpiValue(!!s, s?.contactedCount), hint: 'In progress' },
+      { label: 'Converted', value: kpiValue(!!s, s?.convertedCount), hint: `${s?.conversionRate ?? 0}% conversion` },
+      { label: 'WhatsApp Messages', value: kpiValue(!!s, s?.totalMessages), hint: 'On my leads' },
     ];
   });
 
@@ -256,20 +274,23 @@ export class EmployeeDashboardComponent implements OnInit {
     this.isLoading.set(true);
     this.errorMessage.set(null);
     try {
-      const [sum, leads, acts, notes, followUps] = await Promise.all([
+      // Each section loads on its own: one failing endpoint must not blank the whole dashboard.
+      const [sum, leads, acts, notes, followUps] = await Promise.allSettled([
         this.dashboardService.getSummary(true),
         this.dashboardService.getRecentLeads(8, true),
         this.dashboardService.getRecentActivities(8),
         this.leadsService.getRecentComments(4),
         this.leadsService.getLeads({ status: LeadStatus.FollowUp, pageNumber: 1, pageSize: 5, sortBy: 'lastMessageAt', sortDescending: true }),
       ]);
-      this.summary.set(sum);
-      this.myLeads.set(leads);
-      this.recentActivities.set(acts);
-      this.recentNotes.set(notes);
-      this.followUps.set(followUps.items);
-    } catch {
-      this.errorMessage.set('Some dashboard data could not be loaded. Use Refresh to try again.');
+      if (sum.status === 'fulfilled') this.summary.set(sum.value);
+      if (leads.status === 'fulfilled') this.myLeads.set(leads.value);
+      if (acts.status === 'fulfilled') this.recentActivities.set(acts.value);
+      if (notes.status === 'fulfilled') this.recentNotes.set(notes.value);
+      if (followUps.status === 'fulfilled') this.followUps.set(followUps.value.items);
+
+      const failed = failedSections({ summary: sum, leads, activity: acts, notes, followUps });
+      this.failed.set(failed);
+      this.errorMessage.set(failedSectionsMessage(failed, SECTION_LABELS));
     } finally {
       this.isLoading.set(false);
     }

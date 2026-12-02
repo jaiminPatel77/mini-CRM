@@ -18,7 +18,23 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import { DashboardService } from '../../../core/services/dashboard.service';
 import { LeadsService } from '../../../core/services/leads.service';
-import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboard-widgets';
+import {
+  avatarColor,
+  buildPipeline,
+  failedSections,
+  failedSectionsMessage,
+  formatRelative,
+  initials,
+  kpiValue,
+} from '../dashboard-widgets';
+
+const SECTION_LABELS: Record<string, string> = {
+  summary: 'lead totals',
+  leads: 'recent leads',
+  activity: 'activity timeline',
+  team: 'team performance',
+  notes: 'team notes',
+};
 
 /**
  * Company Admin dashboard. Every number, name and date shown here comes from the API:
@@ -71,7 +87,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <a routerLink="/leads" class="text-[11px] font-semibold text-blue-600 hover:underline">View all</a>
           </div>
           @if (recentLeads().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">{{ isLoading() ? 'Loading…' : 'No leads yet. Add one or connect WhatsApp.' }}</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ isLoading() ? 'Loading…' : failed().has('leads') ? 'Recent leads could not be loaded.' : 'No leads yet. Add one or connect WhatsApp.' }}</p>
           } @else {
             <table class="mt-2 w-full text-left text-[11px]">
               <thead class="text-slate-400">
@@ -133,7 +149,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <h2 class="text-xs font-bold text-slate-900">Latest Messages</h2>
           </div>
           @if (latestMessages().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">No customer messages yet.</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ failed().has('leads') ? 'Messages could not be loaded.' : 'No customer messages yet.' }}</p>
           } @else {
             <ul class="mt-2 divide-y divide-slate-50">
               @for (lead of latestMessages(); track lead.leadId) {
@@ -156,7 +172,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <a routerLink="/activities" class="text-[11px] font-semibold text-blue-600 hover:underline">View all</a>
           </div>
           @if (recentActivities().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">No activity recorded yet.</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ failed().has('activity') ? 'Activity could not be loaded.' : 'No activity recorded yet.' }}</p>
           } @else {
             <ul class="mt-2 space-y-2">
               @for (act of recentActivities(); track act.activityId) {
@@ -182,7 +198,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <a routerLink="/comments" class="text-[11px] font-semibold text-blue-600 hover:underline">View all</a>
           </div>
           @if (recentNotes().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">No internal notes yet.</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ failed().has('notes') ? 'Notes could not be loaded.' : 'No internal notes yet.' }}</p>
           } @else {
             <ul class="mt-2 space-y-2.5">
               @for (note of recentNotes(); track note.commentId) {
@@ -206,7 +222,7 @@ import { avatarColor, buildPipeline, formatRelative, initials } from '../dashboa
             <a routerLink="/employees" class="text-[11px] font-semibold text-blue-600 hover:underline">Manage</a>
           </div>
           @if (employeePerformance().length === 0) {
-            <p class="py-6 text-center text-xs text-slate-400">No active team members.</p>
+            <p class="py-6 text-center text-xs text-slate-400">{{ failed().has('team') ? 'Team performance could not be loaded.' : 'No active team members.' }}</p>
           } @else {
             <table class="mt-2 w-full text-left text-[11px]">
               <thead class="text-slate-400">
@@ -259,19 +275,21 @@ export class CompanyAdminDashboardComponent implements OnInit {
   readonly isLoading = signal(false);
   readonly isExporting = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  /** Sections whose last load failed; each keeps showing its previous data. */
+  readonly failed = signal<ReadonlySet<string>>(new Set());
   readonly exportMessage = signal<string | null>(null);
 
   readonly kpis = computed(() => {
     const s = this.summary();
     return [
-      { label: 'Total Leads', value: s?.totalLeads ?? 0, hint: `${s?.leadsCreatedThisWeek ?? 0} this week` },
-      { label: 'New', value: s?.newCount ?? 0, hint: `${s?.leadsCreatedToday ?? 0} today` },
-      { label: 'Interested', value: s?.interestedCount ?? 0, hint: 'In pipeline' },
-      { label: 'Contacted', value: s?.contactedCount ?? 0, hint: 'In pipeline' },
-      { label: 'Follow-up', value: s?.followUpCount ?? 0, hint: 'Needs action' },
-      { label: 'Converted', value: s?.convertedCount ?? 0, hint: `${s?.conversionRate ?? 0}% conversion` },
-      { label: 'Unassigned', value: s?.unassignedLeadsCount ?? 0, hint: 'Awaiting owner' },
-      { label: 'WhatsApp Messages', value: s?.totalMessages ?? 0, hint: 'All conversations' },
+      { label: 'Total Leads', value: kpiValue(!!s, s?.totalLeads), hint: `${s?.leadsCreatedThisWeek ?? 0} this week` },
+      { label: 'New', value: kpiValue(!!s, s?.newCount), hint: `${s?.leadsCreatedToday ?? 0} today` },
+      { label: 'Interested', value: kpiValue(!!s, s?.interestedCount), hint: 'In pipeline' },
+      { label: 'Contacted', value: kpiValue(!!s, s?.contactedCount), hint: 'In pipeline' },
+      { label: 'Follow-up', value: kpiValue(!!s, s?.followUpCount), hint: 'Needs action' },
+      { label: 'Converted', value: kpiValue(!!s, s?.convertedCount), hint: `${s?.conversionRate ?? 0}% conversion` },
+      { label: 'Unassigned', value: kpiValue(!!s, s?.unassignedLeadsCount), hint: 'Awaiting owner' },
+      { label: 'WhatsApp Messages', value: kpiValue(!!s, s?.totalMessages), hint: 'All conversations' },
     ];
   });
 
@@ -305,20 +323,23 @@ export class CompanyAdminDashboardComponent implements OnInit {
     this.isLoading.set(true);
     this.errorMessage.set(null);
     try {
-      const [sum, leads, acts, perf, notes] = await Promise.all([
+      // Each section loads on its own: one failing endpoint must not blank the whole dashboard.
+      const [sum, leads, acts, perf, notes] = await Promise.allSettled([
         this.dashboardService.getSummary(),
         this.dashboardService.getRecentLeads(8),
         this.dashboardService.getRecentActivities(8),
         this.dashboardService.getEmployeePerformance(),
         this.leadsService.getRecentComments(4),
       ]);
-      this.summary.set(sum);
-      this.recentLeads.set(leads);
-      this.recentActivities.set(acts);
-      this.employeePerformance.set(perf);
-      this.recentNotes.set(notes);
-    } catch {
-      this.errorMessage.set('Some dashboard data could not be loaded. Use Refresh to try again.');
+      if (sum.status === 'fulfilled') this.summary.set(sum.value);
+      if (leads.status === 'fulfilled') this.recentLeads.set(leads.value);
+      if (acts.status === 'fulfilled') this.recentActivities.set(acts.value);
+      if (perf.status === 'fulfilled') this.employeePerformance.set(perf.value);
+      if (notes.status === 'fulfilled') this.recentNotes.set(notes.value);
+
+      const failed = failedSections({ summary: sum, leads, activity: acts, team: perf, notes });
+      this.failed.set(failed);
+      this.errorMessage.set(failedSectionsMessage(failed, SECTION_LABELS));
     } finally {
       this.isLoading.set(false);
     }

@@ -88,3 +88,27 @@ export function avatarColor(seed: string | null | undefined): string {
 export function isStatus(value: unknown, status: LeadStatus): boolean {
   return normalizeLeadStatus(value) === status;
 }
+
+/**
+ * Dashboard sections load independently (Promise.allSettled): one failing request must never blank
+ * the others. Returns the keys of the sections whose request was rejected.
+ */
+export function failedSections(results: Record<string, PromiseSettledResult<unknown>>): ReadonlySet<string> {
+  return new Set(
+    Object.entries(results)
+      .filter(([, result]) => result.status === 'rejected')
+      .map(([key]) => key),
+  );
+}
+
+/** Banner text naming only the sections that failed, or null when everything loaded. */
+export function failedSectionsMessage(failed: ReadonlySet<string>, labels: Record<string, string>): string | null {
+  if (failed.size === 0) return null;
+  const names = [...failed].map((key) => labels[key] ?? key).join(', ');
+  return `Could not load: ${names}. Everything else is up to date. Use Refresh to try again.`;
+}
+
+/** KPI value for a summary that may not have loaded: a dash instead of a misleading zero. */
+export function kpiValue(loaded: boolean, value: number | null | undefined): number | string {
+  return loaded ? (value ?? 0) : '—';
+}

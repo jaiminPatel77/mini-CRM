@@ -90,5 +90,52 @@ describe('LeadsService', () => {
     expect(updated.status).toBe(LeadStatus.Interested);
     expect(updated.version).toBe(2);
   });
-});
 
+  const tick = () => new Promise((resolve) => setTimeout(resolve));
+
+  it('getRecentComments uses the company-wide feed endpoint when the server has it', async () => {
+    const promise = service.getRecentComments(4);
+    const req = httpMock.expectOne((r) => r.url === 'http://localhost:5000/api/v1/comments/recent' && r.params.get('limit') === '4');
+    req.flush([{ commentId: 'c1', leadId: 'l1', leadCustomerName: 'Anil', authorUserId: 'u1', authorUserName: 'Ravi', body: 'hi', createdAt: '2026-12-01T10:00:00Z' }]);
+    expect((await promise).map((c) => c.commentId)).toEqual(['c1']);
+  });
+
+  it('getRecentComments falls back to per-lead comments when an older server answers 404', async () => {
+    const promise = service.getRecentComments(2);
+    httpMock
+      .expectOne((r) => r.url === 'http://localhost:5000/api/v1/comments/recent')
+      .flush({ message: 'Not found' }, { status: 404, statusText: 'Not Found' });
+    await tick();
+
+    httpMock
+      .expectOne((r) => r.url === 'http://localhost:5000/api/v1/leads' && r.params.get('sortBy') === 'createdAt')
+      .flush({
+        items: [
+          { id: 'l1', customerName: 'Anil' },
+          { id: 'l2', customerName: 'Fatima' },
+        ],
+        totalCount: 2, pageNumber: 1, pageSize: 20, totalPages: 1,
+      });
+    await tick();
+
+    httpMock.expectOne('http://localhost:5000/api/v1/leads/l1/comments?limit=2').flush([
+      { commentId: 'a', leadId: 'l1', authorUserId: 'u1', authorUserName: 'Ravi', body: 'old', createdAt: '2026-11-01T10:00:00Z' },
+    ]);
+    httpMock.expectOne('http://localhost:5000/api/v1/leads/l2/comments?limit=2').flush([
+      { commentId: 'b', leadId: 'l2', authorUserId: 'u1', authorUserName: 'Ravi', body: 'newest', createdAt: '2026-12-01T10:00:00Z' },
+      { commentId: 'c', leadId: 'l2', authorUserId: 'u2', authorUserName: 'Meera', body: 'middle', createdAt: '2026-11-15T10:00:00Z' },
+    ]);
+
+    const feed = await promise;
+    expect(feed.map((c) => c.commentId)).toEqual(['b', 'c']);
+    expect(feed[0].leadCustomerName).toBe('Fatima');
+  });
+
+  it('getRecentComments does not hide other errors behind the fallback', async () => {
+    const promise = service.getRecentComments(4);
+    httpMock
+      .expectOne((r) => r.url === 'http://localhost:5000/api/v1/comments/recent')
+      .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await expect(promise).rejects.toMatchObject({ status: 500 });
+  });
+});

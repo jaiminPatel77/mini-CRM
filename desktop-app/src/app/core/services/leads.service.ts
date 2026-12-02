@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -18,6 +18,9 @@ import {
 } from '../models/leads.models';
 import { AuthService } from './auth.service';
 import { ElectronBridgeService } from './electron-bridge.service';
+
+/** How many recent leads the older-server fallback for the team-notes feed looks at. */
+const RECENT_COMMENTS_FALLBACK_LEADS = 20;
 
 @Injectable({ providedIn: 'root' })
 export class LeadsService {
@@ -108,9 +111,38 @@ export class LeadsService {
 
   async getRecentComments(limit = 50): Promise<RecentCommentDto[]> {
     const params = new HttpParams().set('limit', limit.toString());
-    return firstValueFrom(
-      this.http.get<RecentCommentDto[]>(`${this.auth.apiBaseUrl}/api/v1/comments/recent`, { params }),
+    try {
+      return await firstValueFrom(
+        this.http.get<RecentCommentDto[]>(`${this.auth.apiBaseUrl}/api/v1/comments/recent`, { params }),
+      );
+    } catch (err) {
+      // API builds before the company-wide feed endpoint answer 404: rebuild the feed from the
+      // per-lead comments endpoint so the desktop app keeps working against an older server.
+      if (err instanceof HttpErrorResponse && err.status === 404) {
+        return this.getRecentCommentsFromLeads(limit);
+      }
+      throw err;
+    }
+  }
+
+  /** Compatibility path: newest comments across the most recently created leads the user can see. */
+  private async getRecentCommentsFromLeads(limit: number): Promise<RecentCommentDto[]> {
+    const page = await this.getLeads({
+      pageNumber: 1,
+      pageSize: RECENT_COMMENTS_FALLBACK_LEADS,
+      sortBy: 'createdAt',
+      sortDescending: true,
+    });
+    const perLead = await Promise.all(
+      page.items.map(async (lead) => {
+        const comments = await this.getComments(lead.id, limit);
+        return comments.map<RecentCommentDto>((c) => ({ ...c, leadCustomerName: lead.customerName }));
+      }),
     );
+    return perLead
+      .flat()
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, limit);
   }
 
   async exportLeads(request: ExportLeadsRequest): Promise<Blob> {

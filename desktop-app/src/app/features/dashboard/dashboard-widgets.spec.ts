@@ -7,7 +7,15 @@ import {
   normalizeActivityType,
   normalizeMessageDirection,
 } from '../../core/models/leads.models';
-import { avatarColor, buildPipeline, formatRelative, initials } from './dashboard-widgets';
+import {
+  avatarColor,
+  buildPipeline,
+  failedSections,
+  failedSectionsMessage,
+  formatRelative,
+  initials,
+  kpiValue,
+} from './dashboard-widgets';
 
 describe('dashboard widgets', () => {
   const now = new Date(2026, 11, 1, 15, 0, 0); // Dec 1 2026, 15:00 local
@@ -56,5 +64,22 @@ describe('enum normalizers (REST sends names, SignalR sends numbers)', () => {
     expect(normalizeMessageDirection(1)).toBe(MessageDirection.Inbound);
     expect(normalizeMessageDirection('inbound')).toBe(MessageDirection.Inbound);
     expect(normalizeMessageDirection(null)).toBeNull();
+  });
+
+  it('reports only the sections whose request failed', () => {
+    const ok: PromiseSettledResult<number> = { status: 'fulfilled', value: 1 };
+    const bad: PromiseSettledResult<number> = { status: 'rejected', reason: new Error('404') };
+    const failed = failedSections({ summary: ok, leads: ok, notes: bad });
+    expect([...failed]).toEqual(['notes']);
+    expect(failedSectionsMessage(failed, { notes: 'team notes' })).toBe(
+      'Could not load: team notes. Everything else is up to date. Use Refresh to try again.',
+    );
+    expect(failedSectionsMessage(failedSections({ summary: ok }), {})).toBeNull();
+  });
+
+  it('shows a dash instead of a misleading zero when the summary is missing', () => {
+    expect(kpiValue(false, undefined)).toBe('—');
+    expect(kpiValue(true, undefined)).toBe(0);
+    expect(kpiValue(true, 7)).toBe(7);
   });
 });
