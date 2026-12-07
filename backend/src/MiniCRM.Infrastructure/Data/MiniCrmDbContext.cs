@@ -38,24 +38,27 @@ public class MiniCrmDbContext : DbContext
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MiniCrmDbContext).Assembly);
 
-        // Apply tenant isolation query filter
+        // Tenant isolation query filters. These FAIL CLOSED: with no active tenant
+        // (background workers, webhooks, anonymous or platform-owner requests) they
+        // return no rows. Code that legitimately works across tenants must opt out
+        // explicitly with IgnoreQueryFilters() and apply its own CompanyId predicate.
         modelBuilder.Entity<CompanyUser>()
-            .HasQueryFilter(cu => !HasTenant || cu.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(cu => HasTenant && cu.CompanyId == CurrentTenantCompanyId);
 
         modelBuilder.Entity<Lead>()
-            .HasQueryFilter(l => !HasTenant || l.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(l => HasTenant && l.CompanyId == CurrentTenantCompanyId);
 
         modelBuilder.Entity<Message>()
-            .HasQueryFilter(m => !HasTenant || m.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(m => HasTenant && m.CompanyId == CurrentTenantCompanyId);
 
         modelBuilder.Entity<LeadActivity>()
-            .HasQueryFilter(la => !HasTenant || la.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(la => HasTenant && la.CompanyId == CurrentTenantCompanyId);
 
         modelBuilder.Entity<LeadComment>()
-            .HasQueryFilter(lc => !HasTenant || lc.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(lc => HasTenant && lc.CompanyId == CurrentTenantCompanyId);
 
         modelBuilder.Entity<WhatsAppAccount>()
-            .HasQueryFilter(w => !HasTenant || w.CompanyId == CurrentTenantCompanyId);
+            .HasQueryFilter(w => HasTenant && w.CompanyId == CurrentTenantCompanyId);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -91,6 +94,19 @@ public class MiniCrmDbContext : DbContext
 
         if (!_tenantContext.HasTenant)
         {
+            // System context (seeder, webhook processor, platform owner). Writes are
+            // allowed, but every tenant-owned row must name its company explicitly;
+            // an empty CompanyId would create an orphaned, unscoped row.
+            foreach (var entry in ChangeTracker.Entries<ITenantEntity>())
+            {
+                if (entry.State is EntityState.Added or EntityState.Modified
+                    && entry.Entity.CompanyId == Guid.Empty)
+                {
+                    throw new InvalidOperationException(
+                        $"Tenant-less write rejected. Entity '{entry.Entity.GetType().Name}' has no CompanyId and no tenant is active.");
+                }
+            }
+
             return;
         }
 

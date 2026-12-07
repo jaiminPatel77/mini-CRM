@@ -26,11 +26,13 @@ Two primary architectural approaches were evaluated:
 
 ### Defense-in-Depth Implementation Rules
 1. **Server-Verified Identity:** `ITenantContext` is populated strictly from authenticated JWT claims (`company_id`, `sub`, `role`) validated against active `CompanyUsers` membership. Client-supplied tenant IDs in headers, query parameters, or bodies are **never** trusted.
-2. **Global Query Filters:** Every entity implementing `ITenantEntity` has an active EF Core global query filter:
-   `cu => !HasTenant || cu.CompanyId == CurrentTenantCompanyId`
+2. **Global Query Filters (fail closed):** Every entity implementing `ITenantEntity` has an active EF Core global query filter:
+   `cu => HasTenant && cu.CompanyId == CurrentTenantCompanyId`
+   With no active tenant (background workers, webhooks, anonymous or platform-owner requests) the filter returns **no rows**. The original `!HasTenant || ...` form failed open and returned every tenant's rows whenever the tenant context was empty; it was replaced on 2026-12-07.
 3. **Write-Side Enforcer:** `MiniCrmDbContext.SaveChangesAsync` automatically intercepts added and modified entities:
    - Rejects any entity whose `CompanyId` mismatches the active `ITenantContext.CurrentCompanyId` with an `InvalidOperationException`.
    - Auto-populates `CompanyId` from the active tenant context when `CompanyId == Guid.Empty`.
+   - With no active tenant, rejects any tenant entity whose `CompanyId == Guid.Empty` (system code must name the owning company explicitly).
 4. **Composite Child Foreign Keys:** Child tables (`Messages`, `LeadComments`, `LeadActivities`) reference a unique composite key `(CompanyId, LeadId)` on `Leads`. PostgreSQL foreign key constraints physically reject any attempt to link a child record to another company's lead.
 5. **Privileged Operations:** Unscoped administrative queries (e.g. Platform Owner management) must explicitly declare `IgnoreQueryFilters()` in dedicated, policy-protected application handlers.
 

@@ -244,7 +244,7 @@ public class WhatsAppWebhookTests
         Assert.Contains("Unknown WhatsApp account", refreshed.ErrorMessage);
 
         // Zero leads created
-        Assert.Equal(0, await db.Leads.CountAsync());
+        Assert.Equal(0, await db.Leads.IgnoreQueryFilters().CountAsync());
     }
 
     [Fact]
@@ -345,7 +345,7 @@ public class WhatsAppWebhookTests
         var success = await processor.ProcessInboxItemAsync(inboxItem.InboxId);
         Assert.True(success);
 
-        var lead = await db.Leads.FirstOrDefaultAsync(l => l.CompanyId == companyId);
+        var lead = await db.Leads.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.CompanyId == companyId);
         Assert.NotNull(lead);
         Assert.Equal("Alice Smith", lead.CustomerName);
         Assert.Equal("15559876543", lead.PhoneNumber);
@@ -354,7 +354,7 @@ public class WhatsAppWebhookTests
         Assert.Equal("I want to purchase a subscription.", lead.FirstMessage);
         Assert.Equal("I want to purchase a subscription.", lead.LastMessage);
 
-        var msg = await db.Messages.FirstOrDefaultAsync(m => m.CompanyId == companyId);
+        var msg = await db.Messages.IgnoreQueryFilters().FirstOrDefaultAsync(m => m.CompanyId == companyId);
         Assert.NotNull(msg);
         Assert.Equal(messageId, msg.WhatsAppMessageId);
         Assert.Equal(MessageDirection.Inbound, msg.Direction);
@@ -375,8 +375,8 @@ public class WhatsAppWebhookTests
         Assert.True(success2);
 
         // Verify no duplicate lead or message was inserted
-        Assert.Equal(1, await db.Leads.CountAsync(l => l.CompanyId == companyId));
-        Assert.Equal(1, await db.Messages.CountAsync(m => m.CompanyId == companyId));
+        Assert.Equal(1, await db.Leads.IgnoreQueryFilters().CountAsync(l => l.CompanyId == companyId));
+        Assert.Equal(1, await db.Messages.IgnoreQueryFilters().CountAsync(m => m.CompanyId == companyId));
 
         // SignalR was called on first ingestion
         notificationMock.Verify(n => n.PublishMessageReceivedAsync(companyId, It.IsAny<MessageDto>(), It.IsAny<CancellationToken>()), Times.Once);

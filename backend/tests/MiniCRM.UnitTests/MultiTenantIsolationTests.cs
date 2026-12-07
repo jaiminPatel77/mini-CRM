@@ -119,14 +119,81 @@ public class MultiTenantIsolationTests : IDisposable
     }
 
     [Fact]
-    public async Task QueryFilter_WhenNoTenantActive_ReturnsAllTenantRecords()
+    public async Task QueryFilter_WhenNoTenantActive_FailsClosedAndReturnsNoRecords()
     {
         _tenantContext.ClearTenant();
         using var context = new MiniCrmDbContext(_options, _tenantContext);
 
-        var allCompanyUsers = await context.CompanyUsers.ToListAsync();
+        var visibleCompanyUsers = await context.CompanyUsers.ToListAsync();
 
-        Assert.Equal(2, allCompanyUsers.Count);
+        Assert.Empty(visibleCompanyUsers);
+    }
+
+    [Fact]
+    public async Task QueryFilter_WhenNoTenantActive_FailsClosedForEveryTenantEntity()
+    {
+        var waAccount = new WhatsAppAccount
+        {
+            WhatsAppAccountId = Guid.NewGuid(),
+            CompanyId = _companyAId,
+            PhoneNumberId = "pn-alpha",
+            WabaId = "waba-alpha",
+            DisplayName = "Alpha WA",
+            DisplayPhoneNumber = "+910000000001",
+            Status = WhatsAppAccountStatus.Active
+        };
+
+        _tenantContext.SetTenant(_companyAId);
+        using (var seed = new MiniCrmDbContext(_options, _tenantContext))
+        {
+            var lead = new Lead { CustomerName = "Alpha Lead", PhoneNumber = "+919000000001" };
+            seed.Leads.Add(lead);
+            seed.WhatsAppAccounts.Add(waAccount);
+            await seed.SaveChangesAsync();
+
+            seed.LeadActivities.Add(new LeadActivity { LeadId = lead.LeadId, ActorUserId = _userAId, ActionType = ActivityActionType.LeadCreated });
+            seed.LeadComments.Add(new LeadComment { LeadId = lead.LeadId, AuthorUserId = _userAId, Body = "note" });
+            seed.Messages.Add(new Message { LeadId = lead.LeadId, MessageContent = "hi" });
+            await seed.SaveChangesAsync();
+        }
+
+        _tenantContext.ClearTenant();
+        using var context = new MiniCrmDbContext(_options, _tenantContext);
+
+        Assert.Empty(await context.Leads.ToListAsync());
+        Assert.Empty(await context.LeadActivities.ToListAsync());
+        Assert.Empty(await context.LeadComments.ToListAsync());
+        Assert.Empty(await context.Messages.ToListAsync());
+        Assert.Empty(await context.WhatsAppAccounts.ToListAsync());
+
+        // Privileged system code must opt out explicitly.
+        Assert.Single(await context.Leads.IgnoreQueryFilters().ToListAsync());
+    }
+
+    [Fact]
+    public async Task SaveChanges_WhenNoTenantActive_RejectsTenantEntityWithoutCompanyId()
+    {
+        _tenantContext.ClearTenant();
+        using var context = new MiniCrmDbContext(_options, _tenantContext);
+
+        context.Leads.Add(new Lead { CustomerName = "Orphan Lead", PhoneNumber = "+919000000002" });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        Assert.Contains("Tenant-less write rejected", exception.Message);
+    }
+
+    [Fact]
+    public async Task SaveChanges_WhenNoTenantActive_AllowsTenantEntityWithExplicitCompanyId()
+    {
+        _tenantContext.ClearTenant();
+        using var context = new MiniCrmDbContext(_options, _tenantContext);
+
+        var lead = new Lead { CompanyId = _companyBId, CustomerName = "System Lead", PhoneNumber = "+919000000003" };
+        context.Leads.Add(lead);
+        await context.SaveChangesAsync();
+
+        var stored = await context.Leads.IgnoreQueryFilters().SingleAsync(l => l.LeadId == lead.LeadId);
+        Assert.Equal(_companyBId, stored.CompanyId);
     }
 
     [Fact]

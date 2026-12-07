@@ -13,7 +13,7 @@ public class ConcurrencyStressIntegrationTests : IClassFixture<CustomWebApplicat
 {
     private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
-    private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private readonly JsonSerializerOptions _jsonOptions = TestJson.CreateOptions();
 
     public ConcurrencyStressIntegrationTests(CustomWebApplicationFactory factory)
     {
