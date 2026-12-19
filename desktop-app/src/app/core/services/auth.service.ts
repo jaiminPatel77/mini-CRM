@@ -21,6 +21,9 @@ export class AuthService {
   readonly isAuthenticated = computed(() => Boolean(this.accessToken()));
   readonly isPlatformOwner = computed(() => Boolean(this.currentUser()?.isPlatformOwner || this.currentUser()?.role === 'PlatformOwner'));
   readonly isCompanyAdmin = computed(() => this.currentUser()?.role === 'CompanyAdmin' || this.currentUser()?.role === 'Admin');
+  readonly mustChangePassword = computed(() => Boolean(this.currentUser()?.mustChangePassword));
+  /** The sign-in before this one, shown once after login so the user can spot someone else's. */
+  readonly lastSignIn = signal<{ at: string; ip: string | null } | null>(null);
   readonly isEmployee = computed(() => this.currentUser()?.role === 'Employee');
 
   /**
@@ -29,6 +32,7 @@ export class AuthService {
    */
   private refreshInFlight: Promise<string | null> | null = null;
   private initInFlight: Promise<boolean> | null = null;
+  private passwordChangeInFlight: Promise<void> | null = null;
 
   initSession(): Promise<boolean> {
     if (!this.initInFlight) {
@@ -65,26 +69,63 @@ export class AuthService {
       }),
     );
 
-    const isOwner = Boolean(response.user.isPlatformOwner || response.user.role === 'PlatformOwner');
-    const normalizedUser: UserDto = {
+    const user = await this.applySession(response);
+    this.lastSignIn.set(user.lastSignInAt ? { at: user.lastSignInAt, ip: user.lastSignInIp ?? null } : null);
+    return user;
+  }
+
+  /**
+   * Changes the password and swaps in the new session the server returns. The server ends every earlier
+   * session, this one included, so other requests must not spend the old refresh token meanwhile:
+   * refresh() waits for `passwordChangeInFlight`.
+   */
+  changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const change = (async () => {
+      await this.refreshInFlight;
+      const response = await firstValueFrom(
+        this.http.post<AuthResponseDto>(`${this.apiBaseUrl}/api/v1/auth/change-password`, {
+          currentPassword,
+          newPassword,
+        }),
+      );
+      await this.applySession(response);
+    })();
+
+    const settled: Promise<void> = change
+      .catch(() => undefined)
+      .then(() => {
+        if (this.passwordChangeInFlight === settled) this.passwordChangeInFlight = null;
+      });
+    this.passwordChangeInFlight = settled;
+    return change;
+  }
+
+  private async applySession(response: AuthResponseDto): Promise<UserDto> {
+    const user: UserDto = {
       ...response.user,
       id: response.user.id || response.user.userId || '',
       userId: response.user.userId || response.user.id || '',
-      isPlatformOwner: isOwner,
+      isPlatformOwner: Boolean(response.user.isPlatformOwner || response.user.role === 'PlatformOwner'),
     };
 
     this.accessToken.set(response.accessToken);
-    this.currentUser.set(normalizedUser);
-
-    await this.bridge.saveSession({
-      refreshToken: response.refreshToken,
-      user: normalizedUser,
-    });
-
-    return normalizedUser;
+    this.currentUser.set(user);
+    await this.bridge.saveSession({ refreshToken: response.refreshToken, user });
+    return user;
   }
 
-  refresh(): Promise<string | null> {
+  /** @param forPasswordChange set by the change-password request itself, which must not wait for itself. */
+  async refresh(forPasswordChange = false): Promise<string | null> {
+    if (this.passwordChangeInFlight && !forPasswordChange) {
+      const before = this.accessToken();
+      await this.passwordChangeInFlight;
+      const after = this.accessToken();
+      if (after && after !== before) return after;
+    }
+    return this.startRefresh();
+  }
+
+  private startRefresh(): Promise<string | null> {
     if (this.refreshInFlight) {
       return this.refreshInFlight;
     }
@@ -127,22 +168,7 @@ export class AuthService {
         return null;
       }
 
-      const isOwner = Boolean(response.user.isPlatformOwner || response.user.role === 'PlatformOwner');
-      const normalizedUser: UserDto = {
-        ...response.user,
-        id: response.user.id || response.user.userId || '',
-        userId: response.user.userId || response.user.id || '',
-        isPlatformOwner: isOwner,
-      };
-
-      this.accessToken.set(response.accessToken);
-      this.currentUser.set(normalizedUser);
-
-      await this.bridge.saveSession({
-        refreshToken: response.refreshToken,
-        user: normalizedUser,
-      });
-
+      await this.applySession(response);
       return response.accessToken;
     } catch {
       await this.clearLocalSession();
@@ -171,6 +197,7 @@ export class AuthService {
   private async clearLocalSession(): Promise<void> {
     this.accessToken.set(null);
     this.currentUser.set(null);
+    this.lastSignIn.set(null);
     await this.bridge.clearSession();
   }
 }

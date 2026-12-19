@@ -18,8 +18,7 @@ public static class AuthEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
-            var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
-            var result = await authService.LoginAsync(request, ipAddress, ct);
+            var result = await authService.LoginAsync(request, PasswordEndpoints.GetClientInfo(httpContext), ct);
 
             if (!result.Success)
             {

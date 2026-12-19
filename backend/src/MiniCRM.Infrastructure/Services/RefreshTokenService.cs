@@ -67,7 +67,16 @@ public class RefreshTokenService : IRefreshTokenService
             return new RefreshTokenValidationResult(false, Error: "Invalid refresh token.");
         }
 
-        // Reuse detection: If token was already revoked, a compromised token is being replayed!
+        // A token that was ended on purpose (logout, password change/reset, deactivation) is simply dead. Treating it
+        // as theft would let any stale device (e.g. a phone still open after a password change) sign out the session
+        // that was just created on the device that changed the password.
+        if (token.IsRevoked && token.ReplacedByTokenId == null)
+        {
+            return new RefreshTokenValidationResult(false, Error: "This session has ended. Please sign in again.");
+        }
+
+        // Reuse detection: a token that was already rotated (exchanged for a newer one) is being replayed, so one
+        // copy of it is in someone else's hands. Revoke everything for this user.
         if (token.IsRevoked)
         {
             await RevokeAllUserTokensAsync(token.UserId, "Compromised refresh token reuse detected", ct);

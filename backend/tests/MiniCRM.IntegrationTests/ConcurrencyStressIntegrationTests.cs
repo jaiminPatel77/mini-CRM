@@ -48,11 +48,11 @@ public class ConcurrencyStressIntegrationTests : IClassFixture<CustomWebApplicat
             CompanyCode: code,
             AdminFullName: "Concurrency Admin",
             AdminEmail: $"admin_{code.ToLower()}@concurrency.local",
-            AdminPassword: "Admin@Password123!"
+            AdminPassword: "Garnet-Willow-Raft-35"
         ));
         compResp.EnsureSuccessStatusCode();
 
-        var adminToken = await GetTokenAsync($"admin_{code.ToLower()}@concurrency.local", "Admin@Password123!");
+        var adminToken = await GetTokenAsync($"admin_{code.ToLower()}@concurrency.local", "Garnet-Willow-Raft-35");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         // 2. Create a lead (Version = 1, Status = New)

@@ -59,4 +59,24 @@ describe('LoginComponent', () => {
     expect(mockAuthService.login).toHaveBeenCalledWith('admin@acme.local', 'Password123!');
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
   });
+
+  it('sends a user with a temporary password to the change-password screen', async () => {
+    mockAuthService.login.mockResolvedValueOnce({ ...mockUser, mustChangePassword: true });
+    component.email = 'admin@acme.local';
+    component.password = 'temporary';
+
+    await component.handleLogin();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/change-password']);
+  });
+
+  it('shows the server reason for a refused sign-in', async () => {
+    mockAuthService.login.mockRejectedValueOnce({ status: 401, error: { detail: 'Sign-in is paused.' } });
+    component.email = 'admin@acme.local';
+    component.password = 'wrong';
+
+    await component.handleLogin();
+
+    expect(component.errorMessage()).toBe('Sign-in is paused.');
+  });
 });

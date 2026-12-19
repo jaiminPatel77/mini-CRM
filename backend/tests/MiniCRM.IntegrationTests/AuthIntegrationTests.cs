@@ -78,7 +78,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
                 CompanyCode: uniqueCode,
                 AdminFullName: "Acme Admin",
                 AdminEmail: $"admin_{uniqueCode.ToLower()}@acme.com",
-                AdminPassword: "AdminPassword123!"
+                AdminPassword: "Slate-Bramble-Nova-81"
             ))
         };
         provisionRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", poToken);
@@ -90,7 +90,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var adminLogin = await _client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             email = $"admin_{uniqueCode.ToLower()}@acme.com",
-            password = "AdminPassword123!"
+            password = "Slate-Bramble-Nova-81"
         });
         Assert.Equal(HttpStatusCode.OK, adminLogin.StatusCode);
 
@@ -108,7 +108,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
             Content = JsonContent.Create(new CreateEmployeeRequest(
                 FullName: "Jane Employee",
                 Email: employeeEmail,
-                Password: "EmployeePassword123!",
+                Password: "Fennel-Quarry-Lark-64",
                 Role: CompanyRole.Employee
             ))
         };
@@ -124,7 +124,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var empLogin = await _client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             email = employeeEmail,
-            password = "EmployeePassword123!"
+            password = "Fennel-Quarry-Lark-64"
         });
         Assert.Equal(HttpStatusCode.OK, empLogin.StatusCode);
 
@@ -141,7 +141,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
             {
                 email = "unauthorized@test.com",
                 fullName = "Unauthorized Employee",
-                password = "Password123!"
+                password = "Pewter-Sparrow-Mesa-12"
             })
         };
         forbiddenReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", empToken);
@@ -190,7 +190,7 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var deactLoginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             email = employeeEmail,
-            password = "EmployeePassword123!"
+            password = "Fennel-Quarry-Lark-64"
         });
         Assert.Equal(HttpStatusCode.Unauthorized, deactLoginRes.StatusCode);
     }

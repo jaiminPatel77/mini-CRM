@@ -54,7 +54,8 @@ public class CompanyService : ICompanyService
 
         if (adminUser == null)
         {
-            var passwordError = PasswordPolicy.Validate(request.AdminPassword, normalizedEmail);
+            var passwordError = PasswordPolicy.Validate(request.AdminPassword,
+                new PasswordContext(normalizedEmail, request.AdminFullName, request.CompanyName));
             if (passwordError != null)
             {
                 throw new InvalidOperationException(passwordError);

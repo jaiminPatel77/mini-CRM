@@ -45,7 +45,7 @@ public class SignalRHubIntegrationTests : IClassFixture<CustomWebApplicationFact
             CompanyCode: codeA,
             AdminFullName: "Admin A",
             AdminEmail: $"admin_{codeA.ToLower()}@sra.com",
-            AdminPassword: "Password123!"
+            AdminPassword: "Pewter-Sparrow-Mesa-12"
         ));
         compAResp.EnsureSuccessStatusCode();
 
@@ -55,13 +55,13 @@ public class SignalRHubIntegrationTests : IClassFixture<CustomWebApplicationFact
             CompanyCode: codeB,
             AdminFullName: "Admin B",
             AdminEmail: $"admin_{codeB.ToLower()}@srb.com",
-            AdminPassword: "Password123!"
+            AdminPassword: "Pewter-Sparrow-Mesa-12"
         ));
         compBResp.EnsureSuccessStatusCode();
 
         // 2. Obtain tokens
-        var tokenA = await GetTokenAsync($"admin_{codeA.ToLower()}@sra.com", "Password123!");
-        var tokenB = await GetTokenAsync($"admin_{codeB.ToLower()}@srb.com", "Password123!");
+        var tokenA = await GetTokenAsync($"admin_{codeA.ToLower()}@sra.com", "Pewter-Sparrow-Mesa-12");
+        var tokenB = await GetTokenAsync($"admin_{codeB.ToLower()}@srb.com", "Pewter-Sparrow-Mesa-12");
 
         // 3. Create HubConnection for Company A and Company B
         var connA = new HubConnectionBuilder()

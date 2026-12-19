@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, loginGuard, roleGuard } from './core/guards/auth.guard';
+import { authGuard, loginGuard, passwordChangeGuard, roleGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -7,6 +7,14 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/login/login.component').then((m) => m.LoginComponent),
     canActivate: [loginGuard],
+  },
+  {
+    path: 'change-password',
+    loadComponent: () =>
+      import('./features/change-password/change-password-page.component').then(
+        (m) => m.ChangePasswordPageComponent,
+      ),
+    canActivate: [passwordChangeGuard],
   },
   {
     path: '',

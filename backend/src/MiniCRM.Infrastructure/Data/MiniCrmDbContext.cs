@@ -36,6 +36,7 @@ public class MiniCrmDbContext : DbContext
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<AnnouncementCompanyTarget> AnnouncementCompanyTargets => Set<AnnouncementCompanyTarget>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<SecurityAuditEvent> SecurityAuditEvents => Set<SecurityAuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

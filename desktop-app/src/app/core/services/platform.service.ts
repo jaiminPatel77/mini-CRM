@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { CompanyDto } from '../models/auth.models';
+import { CompanyAdminDto, CompanyDto, PasswordResetResult } from '../models/auth.models';
 import { CompanyUserLimitsDto, UpdateCompanyUserLimitsRequest } from '../models/notification.models';
 import { AuthService } from './auth.service';
 
@@ -82,6 +82,21 @@ export class PlatformService {
         `${this.auth.apiBaseUrl}/api/v1/platform/companies/${companyId}/user-limits`,
         req
       )
+    );
+  }
+
+  async getCompanyAdmins(companyId: string): Promise<CompanyAdminDto[]> {
+    return firstValueFrom(
+      this.http.get<CompanyAdminDto[]>(`${this.auth.apiBaseUrl}/api/v1/platform/companies/${companyId}/admins`),
+    );
+  }
+
+  async resetCompanyAdminPassword(companyId: string, userId: string): Promise<PasswordResetResult> {
+    return firstValueFrom(
+      this.http.post<PasswordResetResult>(
+        `${this.auth.apiBaseUrl}/api/v1/platform/companies/${companyId}/admins/${userId}/reset-password`,
+        null,
+      ),
     );
   }
 

@@ -7,6 +7,26 @@ export interface UserDto {
   companyId: string | null;
   companyName: string | null;
   isPlatformOwner: boolean;
+  /** Set after an administrator reset: a new password must be chosen before anything else. */
+  mustChangePassword?: boolean;
+  /** Previous successful sign-in; only present in the login response. */
+  lastSignInAt?: string | null;
+  lastSignInIp?: string | null;
+}
+
+export interface PasswordResetResult {
+  userId: string;
+  fullName: string;
+  email: string;
+  temporaryPassword: string;
+}
+
+export interface CompanyAdminDto {
+  userId: string;
+  fullName: string;
+  email: string;
+  isActive: boolean;
+  mustChangePassword: boolean;
 }
 
 export interface AuthResponseDto {

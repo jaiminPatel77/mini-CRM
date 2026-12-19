@@ -126,7 +126,7 @@
     - `AuthService`: Orchestrates login, token rotation refresh, and token revocation logout.
     - `CompanyService`: Platform Owner company provisioning (creates company, admin user, and `CompanyUser` in a single transaction) and company active/suspended status toggling (revoking active user refresh tokens upon suspension).
     - `EmployeeService`: Tenant-scoped employee creation with `CompanyUser` mapping and status toggling.
-    - `DataSeeder`: Automatically seeds default Platform Owner (`platform.owner@minicrm.local` / `Platform@Admin123!`) on startup.
+    - `DataSeeder`: Automatically seeds default Platform Owner (`platform.owner@minicrm.local` / `<platform-owner-password>`) on startup.
     - Migration: `20261114061843_AddIdentityAndRefreshTokens`.
   - **API Endpoints & Middleware (`MiniCRM.Api`):**
     - `AuthEndpoints`: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.

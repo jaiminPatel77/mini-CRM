@@ -14,15 +14,21 @@ public class EmployeeService : IEmployeeService
     private readonly MiniCrmDbContext _dbContext;
     private readonly ITenantContext _tenantContext;
     private readonly IPasswordHasherService _passwordHasher;
+    private readonly IUserSessionValidator? _sessionValidator;
+    private readonly IRealtimeConnectionTerminator? _realtime;
 
     public EmployeeService(
         MiniCrmDbContext dbContext,
         ITenantContext tenantContext,
-        IPasswordHasherService passwordHasher)
+        IPasswordHasherService passwordHasher,
+        IUserSessionValidator? sessionValidator = null,
+        IRealtimeConnectionTerminator? realtime = null)
     {
         _dbContext = dbContext;
         _tenantContext = tenantContext;
         _passwordHasher = passwordHasher;
+        _sessionValidator = sessionValidator;
+        _realtime = realtime;
     }
 
     public async Task<IReadOnlyList<EmployeeDto>> GetEmployeesAsync(CancellationToken ct = default)
@@ -75,7 +81,13 @@ public class EmployeeService : IEmployeeService
         }
         else
         {
-            var passwordError = PasswordPolicy.Validate(request.Password, normalizedEmail);
+            var companyName = await _dbContext.Companies
+                .IgnoreQueryFilters()
+                .Where(c => c.CompanyId == activeCompanyId)
+                .Select(c => c.CompanyName)
+                .FirstOrDefaultAsync(ct);
+            var passwordError = PasswordPolicy.Validate(request.Password,
+                new PasswordContext(normalizedEmail, request.FullName, companyName));
             if (passwordError != null)
             {
                 throw new InvalidOperationException(passwordError);
@@ -240,9 +252,22 @@ public class EmployeeService : IEmployeeService
                 token.RevokedAt = now;
                 token.RevokedReason = "Employee membership deactivated";
             }
+
+            // New security stamp: the deactivated member's current access tokens stop working on the next request
+            // (sessions in other companies simply refresh and continue).
+            var user = await _dbContext.Users
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(u => u.UserId == employeeUserId, ct);
+            user?.RotateSecurityStamp();
         }
 
         await _dbContext.SaveChangesAsync(ct);
+
+        if (!isActive)
+        {
+            _sessionValidator?.Invalidate(employeeUserId);
+            _realtime?.DisconnectUser(employeeUserId);
+        }
 
         if (seatLock != null)
         {

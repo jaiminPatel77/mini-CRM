@@ -232,11 +232,12 @@ public class AuditRegressionTests
     }
 
     [Theory]
-    [InlineData("short1!", false)]
-    [InlineData("emp@gmail.com", false)]          // equal to the email
-    [InlineData("onlyletters", false)]
-    [InlineData("1234567890", false)]
-    [InlineData("Sales@Team2026", true)]
+    [InlineData("short1!", false)]                       // too short
+    [InlineData("emp@gmail.com", false)]                 // equal to the email
+    [InlineData("Sales@Team2026", false)]                // only common words + digits
+    [InlineData("123456789012", false)]                  // number sequence
+    [InlineData("Quiet-Meadow-Falcon-58", true)]         // long passphrase
+    [InlineData("correct horse battery staple", true)]   // spaces allowed, no symbol rule
     public void PasswordPolicy_EnforcesMinimumRules(string password, bool valid)
     {
         var error = PasswordPolicy.Validate(password, "emp@gmail.com");

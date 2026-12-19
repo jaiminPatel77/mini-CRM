@@ -78,9 +78,20 @@ Upon initial launch against an empty database, the system seeds the following op
 
 | Role | Email | Password | Scope |
 | :--- | :--- | :--- | :--- |
-| **Platform Owner** | `platform.owner@minicrm.local` | `Platform@Admin123!` | Global company provisioning (`/platform/companies`) |
+| **Platform Owner** | `platform.owner@minicrm.local` | local default in `DataSeeder.cs` | Global company provisioning (`/platform/companies`) |
 | **Company Admin** | `admin@acme.com` | `Admin@Password123!` | Acme Corp company admin (Team, WhatsApp, Exports) |
 | **Employee** | `employee@acme.com` | `Employee@Password123!` | Acme Corp sales agent (Leads, Kanban, Comments) |
+
+These are local test accounts only. Outside Development, set the Platform Owner with `PlatformOwner__Email` and
+`PlatformOwner__Password`; nothing is seeded by default.
+
+**Passwords:** everyone can change their own with the key button in the header. Company Admins reset team members on
+the Employees page, and the Platform Owner resets company admins on the Companies page. A forgotten Platform Owner
+password can only be reset on the server:
+
+```bash
+docker exec -it minicrm-api dotnet MiniCRM.Api.dll reset-platform-owner
+```
 
 ---
 

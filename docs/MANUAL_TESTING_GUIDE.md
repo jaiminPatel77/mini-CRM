@@ -41,7 +41,7 @@ The native Windows desktop window will launch displaying the Mini CRM login scre
 ### Scenario 1: Platform Owner Login & Company Provisioning
 1. **Action:** Log in with Platform Owner credentials:
    - Email: `platform.owner@minicrm.local`
-   - Password: `Platform@Admin123!`
+   - Password: `<platform-owner-password>`
 2. **Verification:**
    - Navigates to `/platform/companies`.
    - Sidebar displays "Companies" navigation tab.

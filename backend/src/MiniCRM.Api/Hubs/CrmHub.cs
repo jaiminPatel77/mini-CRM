@@ -18,10 +18,12 @@ namespace MiniCRM.Api.Hubs;
 public class CrmHub : Hub<ICrmHubClient>
 {
     private readonly ILogger<CrmHub> _logger;
+    private readonly HubConnectionRegistry? _registry;
 
-    public CrmHub(ILogger<CrmHub> logger)
+    public CrmHub(ILogger<CrmHub> logger, HubConnectionRegistry? registry = null)
     {
         _logger = logger;
+        _registry = registry;
     }
 
     public static string GetCompanyGroupName(Guid companyId) => $"company_{companyId:N}";
@@ -58,6 +60,9 @@ public class CrmHub : Hub<ICrmHubClient>
             await Groups.AddToGroupAsync(Context.ConnectionId, GetCompanyAdminsGroupName(companyId));
         }
 
+        // Tracked so the connection can be closed if the user's sessions are revoked (password change/reset).
+        _registry?.Register(userId, Context);
+
         _logger.LogInformation("SignalR client {ConnectionId} (User {UserId}, Admin={IsAdmin}) joined company {CompanyId} groups",
             Context.ConnectionId, userId, isAdmin, companyId);
 
@@ -67,6 +72,13 @@ public class CrmHub : Hub<ICrmHubClient>
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         // SignalR removes a connection from all of its groups automatically on disconnect.
+        var userIdClaim = Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? Context.User?.FindFirst("sub")?.Value;
+        if (Guid.TryParse(userIdClaim, out var userId))
+        {
+            _registry?.Unregister(userId, Context.ConnectionId);
+        }
+
         _logger.LogInformation("SignalR client {ConnectionId} disconnected", Context.ConnectionId);
         await base.OnDisconnectedAsync(exception);
     }

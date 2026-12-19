@@ -49,7 +49,7 @@ public class DashboardAndExportIntegrationTests : IClassFixture<CustomWebApplica
             CompanyCode: codeA,
             AdminFullName: "Admin A",
             AdminEmail: $"admin_{codeA.ToLower()}@corpa.local",
-            AdminPassword: "Admin@Password123!"
+            AdminPassword: "Garnet-Willow-Raft-35"
         ));
         compAResp.EnsureSuccessStatusCode();
 
@@ -59,23 +59,23 @@ public class DashboardAndExportIntegrationTests : IClassFixture<CustomWebApplica
             CompanyCode: codeB,
             AdminFullName: "Admin B",
             AdminEmail: $"admin_{codeB.ToLower()}@corpb.local",
-            AdminPassword: "Admin@Password123!"
+            AdminPassword: "Garnet-Willow-Raft-35"
         ));
         compBResp.EnsureSuccessStatusCode();
 
         // 2. Company A Admin creates an Employee
-        var adminAToken = await GetTokenAsync($"admin_{codeA.ToLower()}@corpa.local", "Admin@Password123!");
+        var adminAToken = await GetTokenAsync($"admin_{codeA.ToLower()}@corpa.local", "Garnet-Willow-Raft-35");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAToken);
 
         var empResp = await _client.PostAsJsonAsync("/api/v1/company/employees", new CreateEmployeeRequest(
             FullName: "Employee Dave",
             Email: $"dave_{codeA.ToLower()}@corpa.local",
-            Password: "Dave@Password123!",
+            Password: "Granite-Kettle-Moss-19",
             Role: CompanyRole.Employee
         ));
         empResp.EnsureSuccessStatusCode();
 
-        var empDaveToken = await GetTokenAsync($"dave_{codeA.ToLower()}@corpa.local", "Dave@Password123!");
+        var empDaveToken = await GetTokenAsync($"dave_{codeA.ToLower()}@corpa.local", "Granite-Kettle-Moss-19");
 
         // 3. Admin A creates 3 leads: 1 New, 1 Interested, 1 Converted
         var lead1Resp = await _client.PostAsJsonAsync("/api/v1/leads", new CreateLeadRequest(
@@ -117,7 +117,7 @@ public class DashboardAndExportIntegrationTests : IClassFixture<CustomWebApplica
         ));
 
         // Company B Admin creates 1 lead in Company B
-        var adminBToken = await GetTokenAsync($"admin_{codeB.ToLower()}@corpb.local", "Admin@Password123!");
+        var adminBToken = await GetTokenAsync($"admin_{codeB.ToLower()}@corpb.local", "Garnet-Willow-Raft-35");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminBToken);
 
         var leadBResp = await _client.PostAsJsonAsync("/api/v1/leads", new CreateLeadRequest(

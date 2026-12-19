@@ -115,12 +115,12 @@ public class CompanyUserLimitsTests : IDisposable
         var employeeService = new EmployeeService(context, _tenantContext, passwordHasher);
 
         // Create 2 employees (reaches limit)
-        await employeeService.CreateEmployeeAsync(new CreateEmployeeRequest("Emp 1", "emp1@test.com", "Pass123!", CompanyRole.Employee));
-        await employeeService.CreateEmployeeAsync(new CreateEmployeeRequest("Emp 2", "emp2@test.com", "Pass123!", CompanyRole.Employee));
+        await employeeService.CreateEmployeeAsync(new CreateEmployeeRequest("Emp 1", "emp1@test.com", "Lumen-Garnet-Pylon-42", CompanyRole.Employee));
+        await employeeService.CreateEmployeeAsync(new CreateEmployeeRequest("Emp 2", "emp2@test.com", "Lumen-Garnet-Pylon-42", CompanyRole.Employee));
 
         // 3rd employee should fail
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            employeeService.CreateEmployeeAsync(new CreateEmployeeRequest("Emp 3", "emp3@test.com", "Pass123!", CompanyRole.Employee)));
+            employeeService.CreateEmployeeAsync(new CreateEmployeeRequest("Emp 3", "emp3@test.com", "Lumen-Garnet-Pylon-42", CompanyRole.Employee)));
 
         Assert.Contains("seat limit of 2", ex.Message);
     }

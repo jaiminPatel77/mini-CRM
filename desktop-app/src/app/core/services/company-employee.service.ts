@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { EmployeeDto } from '../models/auth.models';
+import { EmployeeDto, PasswordResetResult } from '../models/auth.models';
 import { CompanyCapacityDto } from '../models/notification.models';
 import { AuthService } from './auth.service';
 
@@ -42,6 +42,15 @@ export class CompanyEmployeeService {
       this.http.patch<EmployeeDto>(`${this.auth.apiBaseUrl}/api/v1/company/employees/${id}/status`, {
         isActive,
       }),
+    );
+  }
+
+  async resetPassword(id: string): Promise<PasswordResetResult> {
+    return firstValueFrom(
+      this.http.post<PasswordResetResult>(
+        `${this.auth.apiBaseUrl}/api/v1/company/employees/${id}/reset-password`,
+        null,
+      ),
     );
   }
 

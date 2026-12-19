@@ -91,11 +91,11 @@ public class WhatsAppOutboundAndAccountIntegrationTests : IClassFixture<CustomWe
         var code = "WO" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         var adminEmail = $"admin_{code.ToLower()}@wa.local";
         await ReadAsync<CompanyDto>(await SendAsync(HttpMethod.Post, "/api/v1/platform/companies", po,
-            new CreateCompanyRequest("WA Out " + code, code, "Wa Admin", adminEmail, "WaOut@Admin123!")));
-        var admin = await LoginAsync(adminEmail, "WaOut@Admin123!");
+            new CreateCompanyRequest("WA Out " + code, code, "Wa Admin", adminEmail, "Copper-Lantern-4821")));
+        var admin = await LoginAsync(adminEmail, "Copper-Lantern-4821");
         var emp = await ReadAsync<EmployeeDto>(await SendAsync(HttpMethod.Post, "/api/v1/company/employees", admin,
-            new CreateEmployeeRequest("Wa Emp", $"emp_{code.ToLower()}@wa.local", "WaEmp@Pass123!", CompanyRole.Employee)));
-        var empToken = await LoginAsync($"emp_{code.ToLower()}@wa.local", "WaEmp@Pass123!");
+            new CreateEmployeeRequest("Wa Emp", $"emp_{code.ToLower()}@wa.local", "Velvet-Harbor-7390", CompanyRole.Employee)));
+        var empToken = await LoginAsync($"emp_{code.ToLower()}@wa.local", "Velvet-Harbor-7390");
         return (admin, empToken, emp.UserId, adminEmail);
     }
 

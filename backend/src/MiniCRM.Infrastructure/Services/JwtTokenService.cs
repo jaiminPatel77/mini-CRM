@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using MiniCRM.Application.Common.Interfaces;
+using MiniCRM.Application.Common.Security;
 using MiniCRM.Domain.Entities;
 
 namespace MiniCRM.Infrastructure.Services;
@@ -48,8 +49,16 @@ public class JwtTokenService : IJwtTokenService
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Role, role),
             new("role", role),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            // Checked on every request: a password change/reset or deactivation rotates the stamp and
+            // immediately invalidates tokens issued before it.
+            new(AuthClaimTypes.SecurityStamp, user.SecurityStamp.ToString("N"))
         };
+
+        if (user.MustChangePassword)
+        {
+            claims.Add(new Claim(AuthClaimTypes.PasswordChangeRequired, "true"));
+        }
 
         if (companyId.HasValue)
         {

@@ -43,12 +43,12 @@ public class KanbanAndCommentIntegrationTests : IClassFixture<CustomWebApplicati
             CompanyCode: codeA,
             AdminFullName: "Kanban Admin",
             AdminEmail: $"admin_{codeA.ToLower()}@kb.com",
-            AdminPassword: "Password123!"
+            AdminPassword: "Pewter-Sparrow-Mesa-12"
         ));
         compAResponse.EnsureSuccessStatusCode();
 
         // 2. Login as Company Admin
-        var adminToken = await GetTokenAsync($"admin_{codeA.ToLower()}@kb.com", "Password123!");
+        var adminToken = await GetTokenAsync($"admin_{codeA.ToLower()}@kb.com", "Pewter-Sparrow-Mesa-12");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         // 3. Create leads in various statuses

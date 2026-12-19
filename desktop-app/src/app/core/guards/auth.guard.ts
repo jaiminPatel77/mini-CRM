@@ -11,10 +11,25 @@ export const authGuard: CanActivateFn = async () => {
   }
 
   if (auth.isAuthenticated()) {
-    return true;
+    return auth.mustChangePassword() ? authService.createUrlTree(['/change-password']) : true;
   }
 
   return authService.createUrlTree(['/login']);
+};
+
+/** The forced change-password screen: only for signed-in users whose password was reset. */
+export const passwordChangeGuard: CanActivateFn = async () => {
+  const router = inject(Router);
+  const auth = inject(AuthService);
+
+  if (!auth.isInitialized()) {
+    await auth.initSession();
+  }
+
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/login']);
+  }
+  return auth.mustChangePassword() ? true : router.createUrlTree(['/']);
 };
 
 export const loginGuard: CanActivateFn = async () => {

@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { apiErrorMessage } from '../../shared/utils/api-error';
 
 @Component({
   selector: 'app-login',
@@ -66,6 +67,21 @@ import { AuthService } from '../../core/services/auth.service';
             }
           </button>
         </form>
+
+        <button
+          type="button"
+          class="forgot-link"
+          [attr.aria-expanded]="showForgotHelp()"
+          (click)="showForgotHelp.set(!showForgotHelp())"
+        >
+          Forgot password?
+        </button>
+        @if (showForgotHelp()) {
+          <p class="forgot-help">
+            Ask your company administrator to reset it. They give you a temporary password, and you choose a new one
+            when you sign in. Company administrators should contact the Mini CRM platform owner.
+          </p>
+        }
       </div>
     </div>
   `,
@@ -207,6 +223,26 @@ import { AuthService } from '../../core/services/auth.service';
         cursor: not-allowed;
       }
 
+      .forgot-link {
+        display: block;
+        margin: 1.25rem auto 0;
+        background: none;
+        border: none;
+        color: #0369a1;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .forgot-help {
+        margin: 0.75rem 0 0;
+        padding: 0.75rem 1rem;
+        background: #f1f5f9;
+        border-radius: 8px;
+        color: #334155;
+        font-size: 0.85rem;
+      }
+
       .spinner {
         width: 16px;
         height: 16px;
@@ -232,6 +268,7 @@ export class LoginComponent {
   password = '';
   readonly isLoading = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly showForgotHelp = signal(false);
 
   async handleLogin(): Promise<void> {
     if (!this.email || !this.password) return;
@@ -241,20 +278,23 @@ export class LoginComponent {
 
     try {
       const user = await this.auth.login(this.email.trim(), this.password);
-      if (user.isPlatformOwner) {
+      if (user.mustChangePassword) {
+        void this.router.navigate(['/change-password']);
+      } else if (user.isPlatformOwner) {
         void this.router.navigate(['/platform']);
       } else {
         void this.router.navigate(['/dashboard']);
       }
     } catch (err: unknown) {
-      const error = err as { status?: number; error?: { message?: string } };
-      if (error?.status === 401) {
-        this.errorMessage.set('Invalid email or password.');
-      } else if (error?.error?.message) {
-        this.errorMessage.set(error.error.message);
-      } else {
-        this.errorMessage.set('Could not connect to CRM backend service. Please check your network.');
-      }
+      const unauthorized = (err as { status?: number } | null)?.status === 401;
+      this.errorMessage.set(
+        apiErrorMessage(
+          err,
+          unauthorized
+            ? 'Invalid email or password.'
+            : 'Could not connect to CRM backend service. Please check your network.',
+        ),
+      );
     } finally {
       this.isLoading.set(false);
     }

@@ -8,6 +8,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ElectronBridgeService } from '../../../core/services/electron-bridge.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { SignalRService } from '../../../core/services/signalr.service';
+import { ChangePasswordFormComponent } from '../password/change-password-form.component';
 
 interface NavItem {
   readonly label: string;
@@ -20,7 +21,7 @@ interface NavItem {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, ChangePasswordFormComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex h-screen w-screen flex-col overflow-hidden bg-[#f4f7fb] text-slate-900 font-sans antialiased">
@@ -224,6 +225,16 @@ interface NavItem {
                 <span class="text-xs font-semibold text-slate-800">{{ user.fullName || user.email }}</span>
               </div>
               <button
+                (click)="openPasswordDialog()"
+                class="ml-1 shrink-0 rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                title="Change password"
+                aria-label="Change password"
+              >
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                </svg>
+              </button>
+              <button
                 (click)="handleLogout()"
                 class="ml-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors"
                 title="Sign out of Mini CRM"
@@ -241,6 +252,33 @@ interface NavItem {
           </div>
         </div>
       </header>
+
+      <!-- Previous sign-in, shown once after login so a user can spot someone else using the account -->
+      @if (auth.lastSignIn(); as last) {
+        <div role="status" class="flex shrink-0 items-center justify-between gap-3 border-b border-blue-100 bg-blue-50 px-4 py-1.5 text-xs text-slate-700">
+          <span>
+            Your last sign-in was {{ last.at | date: 'medium' }}@if (last.ip) { from {{ last.ip }}}.
+            If that was not you,
+            <button class="font-semibold text-blue-700 underline" (click)="openPasswordDialog()">change your password</button>.
+          </span>
+          <button class="font-semibold text-slate-600 hover:text-slate-900" (click)="auth.lastSignIn.set(null)">Dismiss</button>
+        </div>
+      }
+      @if (passwordChanged()) {
+        <div role="status" class="flex shrink-0 items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50 px-4 py-1.5 text-xs text-emerald-800">
+          <span>Your password was changed. All your other devices were signed out.</span>
+          <button class="font-semibold hover:text-emerald-950" (click)="passwordChanged.set(false)">Dismiss</button>
+        </div>
+      }
+
+      @if (showPasswordDialog()) {
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="change-password-title" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 id="change-password-title" class="mb-4 text-lg font-bold text-slate-900">Change password</h2>
+            <app-change-password-form (changed)="onPasswordChanged()" (cancelled)="showPasswordDialog.set(false)" />
+          </div>
+        </div>
+      }
 
       <!-- Main Layout Body -->
       <div class="flex flex-1 overflow-hidden">
@@ -481,6 +519,9 @@ export class ShellComponent implements OnInit, OnDestroy {
     { label: 'Reports / Export', route: '/leads', iconName: 'reports' },
   ];
 
+  readonly showPasswordDialog = signal(false);
+  readonly passwordChanged = signal(false);
+
   readonly platformNav: readonly NavItem[] = [
     { label: 'Dashboard', route: '/dashboard', iconName: 'dashboard' },
     { label: 'Announcements', route: '/platform/announcements', iconName: 'announcements' },
@@ -536,6 +577,23 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.isNotificationOpen.set(false);
     if (!item.isRead) {
       this.notificationService.markAsRead(item.notificationId).subscribe({ error: () => {} });
+    }
+  }
+
+  openPasswordDialog(): void {
+    this.passwordChanged.set(false);
+    this.showPasswordDialog.set(true);
+  }
+
+  async onPasswordChanged(): Promise<void> {
+    this.showPasswordDialog.set(false);
+    this.auth.lastSignIn.set(null);
+    this.passwordChanged.set(true);
+
+    // The server closed this user's real-time connections; reconnect with the new session.
+    if (this.auth.currentUser()?.companyId) {
+      await this.signalR.stop();
+      await this.signalR.start();
     }
   }
 

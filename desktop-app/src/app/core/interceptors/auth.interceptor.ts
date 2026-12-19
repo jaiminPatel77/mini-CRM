@@ -30,7 +30,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         const tokenSource =
           latestToken && latestToken !== token
             ? Promise.resolve<string | null>(latestToken)
-            : authService.refresh();
+            : authService.refresh(req.url.includes('/api/v1/auth/change-password'));
 
         return from(tokenSource).pipe(
           switchMap((newToken) => {

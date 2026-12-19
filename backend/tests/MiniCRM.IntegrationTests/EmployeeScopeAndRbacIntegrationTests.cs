@@ -64,17 +64,17 @@ public class EmployeeScopeAndRbacIntegrationTests : IClassFixture<CustomWebAppli
         var code = "RB" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         var adminEmail = $"admin_{code.ToLower()}@rbac.local";
         var company = await ReadAsync<CompanyDto>(await SendAsync(HttpMethod.Post, "/api/v1/platform/companies", poToken,
-            new CreateCompanyRequest("RBAC Corp " + code, code, "Rbac Admin", adminEmail, "Rbac@Admin123!")));
+            new CreateCompanyRequest("RBAC Corp " + code, code, "Rbac Admin", adminEmail, "Quiet-Meadow-Falcon-58")));
 
-        var adminToken = await LoginAsync(adminEmail, "Rbac@Admin123!");
+        var adminToken = await LoginAsync(adminEmail, "Quiet-Meadow-Falcon-58");
 
         var empA = await ReadAsync<EmployeeDto>(await SendAsync(HttpMethod.Post, "/api/v1/company/employees", adminToken,
-            new CreateEmployeeRequest("Emp Alpha", $"empa_{code.ToLower()}@rbac.local", "EmpA@Pass123!", CompanyRole.Employee)));
+            new CreateEmployeeRequest("Emp Alpha", $"empa_{code.ToLower()}@rbac.local", "Amber-Ridge-Otter-31", CompanyRole.Employee)));
         var empB = await ReadAsync<EmployeeDto>(await SendAsync(HttpMethod.Post, "/api/v1/company/employees", adminToken,
-            new CreateEmployeeRequest("Emp Beta", $"empb_{code.ToLower()}@rbac.local", "EmpB@Pass123!", CompanyRole.Employee)));
+            new CreateEmployeeRequest("Emp Beta", $"empb_{code.ToLower()}@rbac.local", "Cobalt-Fern-Glider-64", CompanyRole.Employee)));
 
-        var empAToken = await LoginAsync($"empa_{code.ToLower()}@rbac.local", "EmpA@Pass123!");
-        var empBToken = await LoginAsync($"empb_{code.ToLower()}@rbac.local", "EmpB@Pass123!");
+        var empAToken = await LoginAsync($"empa_{code.ToLower()}@rbac.local", "Amber-Ridge-Otter-31");
+        var empBToken = await LoginAsync($"empb_{code.ToLower()}@rbac.local", "Cobalt-Fern-Glider-64");
 
         return (poToken, adminToken, empAToken, empBToken, empA.UserId, empB.UserId, company.CompanyId);
     }
@@ -158,7 +158,7 @@ public class EmployeeScopeAndRbacIntegrationTests : IClassFixture<CustomWebAppli
 
         // Employee: admin-only and platform-only endpoints
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Post, "/api/v1/company/employees", ctx.EmpAToken,
-            new CreateEmployeeRequest("X", "x_" + Guid.NewGuid().ToString("N")[..6] + "@rbac.local", "Xx@Pass1234!", CompanyRole.Employee))).StatusCode);
+            new CreateEmployeeRequest("X", "x_" + Guid.NewGuid().ToString("N")[..6] + "@rbac.local", "Nimbus-Clover-Atlas-90", CompanyRole.Employee))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Post, "/api/v1/leads/export", ctx.EmpAToken,
             new ExportLeadsRequest(ExportScope.All))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Post, "/api/v1/whatsapp/accounts", ctx.EmpAToken,

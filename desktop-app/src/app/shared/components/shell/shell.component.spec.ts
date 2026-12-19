@@ -42,6 +42,8 @@ describe('ShellComponent', () => {
     isPlatformOwner: signal<boolean>(false),
     isCompanyAdmin: signal<boolean>(true),
     isEmployee: signal<boolean>(false),
+    mustChangePassword: signal<boolean>(false),
+    lastSignIn: signal<{ at: string; ip: string | null } | null>(null),
     initSession: () => Promise.resolve(true),
     logout: () => Promise.resolve(),
   };

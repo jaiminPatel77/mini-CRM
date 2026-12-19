@@ -97,6 +97,24 @@ public class RefreshTokenServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ValidateToken_WithTokenEndedByLogoutOrPasswordChange_FailsWithoutRevokingOtherSessions()
+    {
+        // A session ended on purpose (logout, password change) is not a theft signal: a stale device presenting it
+        // must not sign out the user's other, newer sessions.
+        var (endedRaw, ended) = _tokenService.CreateRefreshToken(_userId, _companyId, "127.0.0.1");
+        var (_, current) = _tokenService.CreateRefreshToken(_userId, _companyId, "127.0.0.1");
+        _dbContext.RefreshTokens.AddRange(ended, current);
+        await _dbContext.SaveChangesAsync();
+        await _tokenService.RevokeTokenAsync(ended, "Password changed");
+
+        var result = await _tokenService.ValidateTokenAsync(endedRaw);
+
+        Assert.False(result.Success);
+        Assert.False(result.IsReuseDetected);
+        Assert.Null((await _dbContext.RefreshTokens.FirstAsync(r => r.Id == current.Id)).RevokedAt);
+    }
+
+    [Fact]
     public async Task ValidateToken_WithReusedToken_ShouldDetectReuseAndRevokeAllSessions()
     {
         // 1. Create first token

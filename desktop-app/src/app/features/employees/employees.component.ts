@@ -4,12 +4,14 @@ import { FormsModule } from '@angular/forms';
 import { EmployeeDto } from '../../core/models/auth.models';
 import { CompanyCapacityDto } from '../../core/models/notification.models';
 import { AuthService } from '../../core/services/auth.service';
+import { ResetPasswordDialogComponent } from '../../shared/components/password/reset-password-dialog.component';
+import { apiErrorMessage } from '../../shared/utils/api-error';
 import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/services/company-employee.service';
 
 @Component({
   selector: 'app-employees',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ResetPasswordDialogComponent],
   template: `
     <div class="page-container">
       <div class="page-header">
@@ -99,6 +101,7 @@ import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/servic
                       >
                         {{ emp.isActive ? 'Suspend' : 'Activate' }}
                       </button>
+                      <button class="action-btn btn-reset" (click)="resetTarget.set(emp)">Reset password</button>
                     } @else {
                       <span class="text-sm text-muted">Current User</span>
                     }
@@ -110,6 +113,15 @@ import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/servic
         }
       </div>
 
+      @if (resetTarget(); as target) {
+        <app-reset-password-dialog
+          [fullName]="target.fullName"
+          [email]="target.email"
+          [reset]="resetPassword"
+          (closed)="resetTarget.set(null)"
+        />
+      }
+
       @if (showModal()) {
         <div class="modal-backdrop" (click)="closeModal()">
           <div class="modal-card" (click)="$event.stopPropagation()">
@@ -119,6 +131,9 @@ import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/servic
             </div>
 
             <form (ngSubmit)="submitCreate()" class="modal-form">
+              @if (createError()) {
+                <div class="alert-banner error" style="margin-bottom: 0;" role="alert">{{ createError() }}</div>
+              }
               <div class="form-group">
                 <label>Full Name</label>
                 <input
@@ -156,7 +171,7 @@ import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/servic
                   [(ngModel)]="newEmployee.password"
                   name="password"
                   required
-                  placeholder="Min 8 characters"
+                  placeholder="At least 12 characters"
                 />
               </div>
 
@@ -302,6 +317,7 @@ import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/servic
       }
       .action-btn {
         padding: 0.4rem 0.85rem;
+        margin: 0.15rem 0.5rem 0.15rem 0;
         border-radius: 6px;
         border: none;
         font-size: 0.8rem;
@@ -311,6 +327,10 @@ import { CompanyEmployeeService, CreateEmployeeRequest } from '../../core/servic
       .btn-suspend {
         background: #fee2e2;
         color: #b91c1c;
+      }
+      .btn-reset {
+        background: #e2e8f0;
+        color: #1e293b;
       }
       .btn-activate {
         background: #dcfce7;
@@ -397,8 +417,16 @@ export class EmployeesComponent implements OnInit {
   readonly isLoading = signal(false);
   readonly isSubmitting = signal(false);
   readonly showModal = signal(false);
+  readonly createError = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
+
+  readonly resetTarget = signal<EmployeeDto | null>(null);
+
+  readonly resetPassword = () => {
+    const target = this.resetTarget();
+    return this.employeeService.resetPassword(target?.id || target?.userId || '');
+  };
 
   get currentUserId(): string | undefined {
     return this.auth.currentUser()?.id || this.auth.currentUser()?.userId;
@@ -441,6 +469,7 @@ export class EmployeesComponent implements OnInit {
       role: 'Employee',
       password: '',
     };
+    this.createError.set(null);
     this.showModal.set(true);
   }
 
@@ -452,7 +481,7 @@ export class EmployeesComponent implements OnInit {
     return Boolean(
       this.newEmployee.fullName.trim() &&
         this.newEmployee.email.trim() &&
-        this.newEmployee.password.trim().length >= 6,
+        this.newEmployee.password.length >= 12,
     );
   }
 
@@ -460,6 +489,7 @@ export class EmployeesComponent implements OnInit {
     if (!this.isFormValid()) return;
 
     this.isSubmitting.set(true);
+    this.createError.set(null);
     this.errorMessage.set(null);
     this.successMessage.set(null);
 
@@ -475,8 +505,7 @@ export class EmployeesComponent implements OnInit {
       this.closeModal();
       await this.loadEmployees();
     } catch (err: unknown) {
-      const error = err as { error?: { message?: string } };
-      this.errorMessage.set(error?.error?.message ?? 'Failed to add team member.');
+      this.createError.set(apiErrorMessage(err, 'Failed to add team member.'));
     } finally {
       this.isSubmitting.set(false);
     }

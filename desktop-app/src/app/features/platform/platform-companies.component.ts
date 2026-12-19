@@ -1,13 +1,15 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CompanyDto } from '../../core/models/auth.models';
+import { CompanyAdminDto, CompanyDto } from '../../core/models/auth.models';
+import { ResetPasswordDialogComponent } from '../../shared/components/password/reset-password-dialog.component';
+import { apiErrorMessage } from '../../shared/utils/api-error';
 import { PlatformService, ProvisionCompanyRequest } from '../../core/services/platform.service';
 
 @Component({
   selector: 'app-platform-companies',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ResetPasswordDialogComponent],
   template: `
     <div class="page-container">
       <div class="page-header">
@@ -65,10 +67,17 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
                     </button>
                     <button
                       class="action-btn"
-                      style="background: #e2e8f0; color: #1e293b; margin-left: 0.5rem;"
+                      style="background: #e2e8f0; color: #1e293b;"
                       (click)="openLimitsModal(c)"
                     >
                       User Limits
+                    </button>
+                    <button
+                      class="action-btn"
+                      style="background: #e2e8f0; color: #1e293b;"
+                      (click)="openAdminsModal(c)"
+                    >
+                      Reset admin password
                     </button>
                   </td>
                 </tr>
@@ -77,6 +86,45 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
           </table>
         }
       </div>
+
+      @if (adminsCompany(); as company) {
+        <div class="modal-backdrop" (click)="adminsCompany.set(null)">
+          <div class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+              <h2>Administrators of {{ company.name }}</h2>
+              <button class="close-btn" aria-label="Close" (click)="adminsCompany.set(null)">&times;</button>
+            </div>
+            @for (admin of companyAdmins(); track admin.userId) {
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 0;">
+                <div style="min-width: 0; overflow-wrap: anywhere;">
+                  <div class="font-medium">{{ admin.fullName }}</div>
+                  <div class="text-sm text-muted">
+                    {{ admin.email }}{{ admin.isActive ? '' : ' (suspended)' }}{{ admin.mustChangePassword ? ' (has a temporary password)' : '' }}
+                  </div>
+                </div>
+                <button
+                  class="action-btn"
+                  style="background: #e2e8f0; color: #1e293b; flex-shrink: 0;"
+                  (click)="chooseAdmin(company, admin)"
+                >
+                  Reset password
+                </button>
+              </div>
+            } @empty {
+              <p class="text-muted">This company has no administrators.</p>
+            }
+          </div>
+        </div>
+      }
+
+      @if (resetTarget(); as target) {
+        <app-reset-password-dialog
+          [fullName]="target.admin.fullName"
+          [email]="target.admin.email"
+          [reset]="resetPassword"
+          (closed)="resetTarget.set(null)"
+        />
+      }
 
       @if (showModal()) {
         <div class="modal-backdrop" (click)="closeModal()">
@@ -87,6 +135,9 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
             </div>
 
             <form (ngSubmit)="submitProvision()" class="modal-form">
+              @if (createError()) {
+                <div class="alert-banner error" style="margin-bottom: 0;" role="alert">{{ createError() }}</div>
+              }
               <div class="form-group">
                 <label>Company Name</label>
                 <input
@@ -127,7 +178,7 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
                   [(ngModel)]="newCompany.adminPassword"
                   name="adminPassword"
                   required
-                  placeholder="Min 8 characters"
+                  placeholder="At least 12 characters"
                 />
               </div>
 
@@ -329,6 +380,7 @@ import { PlatformService, ProvisionCompanyRequest } from '../../core/services/pl
       }
       .action-btn {
         padding: 0.4rem 0.85rem;
+        margin: 0.15rem 0.5rem 0.15rem 0;
         border-radius: 6px;
         border: none;
         font-size: 0.8rem;
@@ -427,6 +479,16 @@ export class PlatformCompaniesComponent implements OnInit {
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
 
+  readonly createError = signal<string | null>(null);
+  readonly adminsCompany = signal<CompanyDto | null>(null);
+  readonly companyAdmins = signal<CompanyAdminDto[]>([]);
+  readonly resetTarget = signal<{ companyId: string; admin: CompanyAdminDto } | null>(null);
+
+  readonly resetPassword = () => {
+    const target = this.resetTarget();
+    return this.platformService.resetCompanyAdminPassword(target?.companyId ?? '', target?.admin.userId ?? '');
+  };
+
   newCompany: ProvisionCompanyRequest = {
     name: '',
     adminFullName: '',
@@ -467,6 +529,7 @@ export class PlatformCompaniesComponent implements OnInit {
       maxAdmins: 5,
       maxEmployees: 50,
     };
+    this.createError.set(null);
     this.showModal.set(true);
   }
 
@@ -492,6 +555,24 @@ export class PlatformCompaniesComponent implements OnInit {
     }
   }
 
+  async openAdminsModal(company: CompanyDto): Promise<void> {
+    const companyId = company.id || company.companyId;
+    if (!companyId) return;
+
+    this.errorMessage.set(null);
+    try {
+      this.companyAdmins.set(await this.platformService.getCompanyAdmins(companyId));
+      this.adminsCompany.set(company);
+    } catch (err: unknown) {
+      this.errorMessage.set(apiErrorMessage(err, 'Failed to load company administrators.'));
+    }
+  }
+
+  chooseAdmin(company: CompanyDto, admin: CompanyAdminDto): void {
+    this.adminsCompany.set(null);
+    this.resetTarget.set({ companyId: company.id || company.companyId || '', admin });
+  }
+
   closeLimitsModal(): void {
     this.showLimitsModal.set(false);
     this.selectedCompanyForLimits.set(null);
@@ -512,8 +593,7 @@ export class PlatformCompaniesComponent implements OnInit {
       this.successMessage.set(`Updated user limits for "${comp?.name}".`);
       this.closeLimitsModal();
     } catch (err: unknown) {
-      const error = err as { error?: { message?: string } };
-      this.errorMessage.set(error?.error?.message ?? 'Failed to update company limits.');
+      this.errorMessage.set(apiErrorMessage(err, 'Failed to update company limits.'));
     } finally {
       this.isSubmittingLimits.set(false);
     }
@@ -524,7 +604,7 @@ export class PlatformCompaniesComponent implements OnInit {
       this.newCompany.name.trim() &&
         this.newCompany.adminFullName.trim() &&
         this.newCompany.adminEmail.trim() &&
-        this.newCompany.adminPassword.trim().length >= 6,
+        this.newCompany.adminPassword.length >= 12,
     );
   }
 
@@ -532,6 +612,7 @@ export class PlatformCompaniesComponent implements OnInit {
     if (!this.isFormValid()) return;
 
     this.isSubmitting.set(true);
+    this.createError.set(null);
     this.errorMessage.set(null);
     this.successMessage.set(null);
 
@@ -549,8 +630,7 @@ export class PlatformCompaniesComponent implements OnInit {
       this.closeModal();
       await this.loadCompanies();
     } catch (err: unknown) {
-      const error = err as { error?: { message?: string } };
-      this.errorMessage.set(error?.error?.message ?? 'Failed to provision company.');
+      this.createError.set(apiErrorMessage(err, 'Failed to provision company.'));
     } finally {
       this.isSubmitting.set(false);
     }

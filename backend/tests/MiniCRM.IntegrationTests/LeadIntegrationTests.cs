@@ -46,7 +46,7 @@ public class LeadIntegrationTests : IClassFixture<CustomWebApplicationFactory>
             CompanyCode: codeA,
             AdminFullName: "Acme Admin",
             AdminEmail: $"admin_{codeA.ToLower()}@acmeleads.local",
-            AdminPassword: "Acme@Admin123!"
+            AdminPassword: "Harbor-Quill-Badger-16"
         ));
         compAResponse.EnsureSuccessStatusCode();
 
@@ -56,12 +56,12 @@ public class LeadIntegrationTests : IClassFixture<CustomWebApplicationFactory>
             CompanyCode: codeB,
             AdminFullName: "Beta Admin",
             AdminEmail: $"admin_{codeB.ToLower()}@betadynamics.local",
-            AdminPassword: "Beta@Admin123!"
+            AdminPassword: "Indigo-Pebble-Rocket-83"
         ));
         compBResponse.EnsureSuccessStatusCode();
 
         // 2. Login as Company A Admin
-        var compAToken = await GetTokenAsync($"admin_{codeA.ToLower()}@acmeleads.local", "Acme@Admin123!");
+        var compAToken = await GetTokenAsync($"admin_{codeA.ToLower()}@acmeleads.local", "Harbor-Quill-Badger-16");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", compAToken);
 
         // 3. Create a new Lead for Company A
@@ -140,7 +140,7 @@ public class LeadIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.Conflict, conflictResponse.StatusCode);
 
         // 9. Test Multi-Tenant Isolation: Login as Company B Admin
-        var compBToken = await GetTokenAsync($"admin_{codeB.ToLower()}@betadynamics.local", "Beta@Admin123!");
+        var compBToken = await GetTokenAsync($"admin_{codeB.ToLower()}@betadynamics.local", "Indigo-Pebble-Rocket-83");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", compBToken);
 
         // Company B should not see Company A's lead

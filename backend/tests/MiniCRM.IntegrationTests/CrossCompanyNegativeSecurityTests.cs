@@ -49,7 +49,7 @@ public class CrossCompanyNegativeSecurityTests : IClassFixture<CustomWebApplicat
             CompanyCode: codeAlpha,
             AdminFullName: "Alpha Admin",
             AdminEmail: $"admin_{codeAlpha.ToLower()}@alpha.local",
-            AdminPassword: "Alpha@Password123!"
+            AdminPassword: "Willow-Ember-Comet-45"
         ));
         compAlphaResp.EnsureSuccessStatusCode();
 
@@ -59,31 +59,31 @@ public class CrossCompanyNegativeSecurityTests : IClassFixture<CustomWebApplicat
             CompanyCode: codeBeta,
             AdminFullName: "Beta Admin",
             AdminEmail: $"admin_{codeBeta.ToLower()}@beta.local",
-            AdminPassword: "Beta@Password123!"
+            AdminPassword: "Saffron-Tide-Cactus-27"
         ));
         compBetaResp.EnsureSuccessStatusCode();
 
         // 2. Company Alpha creates an Employee (Alice)
-        var alphaAdminToken = await GetTokenAsync($"admin_{codeAlpha.ToLower()}@alpha.local", "Alpha@Password123!");
+        var alphaAdminToken = await GetTokenAsync($"admin_{codeAlpha.ToLower()}@alpha.local", "Willow-Ember-Comet-45");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", alphaAdminToken);
 
         var empAliceResp = await _client.PostAsJsonAsync("/api/v1/company/employees", new CreateEmployeeRequest(
             FullName: "Alice Alpha",
             Email: $"alice_{codeAlpha.ToLower()}@alpha.local",
-            Password: "Alice@Password123!",
+            Password: "Maple-Drift-Lynx-72",
             Role: CompanyRole.Employee
         ));
         empAliceResp.EnsureSuccessStatusCode();
-        var empAliceToken = await GetTokenAsync($"alice_{codeAlpha.ToLower()}@alpha.local", "Alice@Password123!");
+        var empAliceToken = await GetTokenAsync($"alice_{codeAlpha.ToLower()}@alpha.local", "Maple-Drift-Lynx-72");
 
         // 3. Company Beta creates an Employee (Bob) and a private Lead
-        var betaAdminToken = await GetTokenAsync($"admin_{codeBeta.ToLower()}@beta.local", "Beta@Password123!");
+        var betaAdminToken = await GetTokenAsync($"admin_{codeBeta.ToLower()}@beta.local", "Saffron-Tide-Cactus-27");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", betaAdminToken);
 
         var empBobResp = await _client.PostAsJsonAsync("/api/v1/company/employees", new CreateEmployeeRequest(
             FullName: "Bob Beta",
             Email: $"bob_{codeBeta.ToLower()}@beta.local",
-            Password: "Bob@Password123!",
+            Password: "Thistle-Orbit-Canyon-38",
             Role: CompanyRole.Employee
         ));
         empBobResp.EnsureSuccessStatusCode();

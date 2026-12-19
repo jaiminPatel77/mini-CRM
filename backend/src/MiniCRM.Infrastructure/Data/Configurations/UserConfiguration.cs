@@ -37,6 +37,18 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.CreatedAt)
             .IsRequired();
 
+        // Credential / session security (see PASSWORD_SECURITY_PLAN.md).
+        builder.Property(u => u.SecurityStamp)
+            .IsRequired();
+
+        builder.Property(u => u.MustChangePassword)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        builder.Property(u => u.FailedLoginCount)
+            .IsRequired()
+            .HasDefaultValue(0);
+
         builder.HasMany(u => u.RefreshTokens)
             .WithOne(r => r.User)
             .HasForeignKey(r => r.UserId)

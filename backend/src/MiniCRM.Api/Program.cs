@@ -6,12 +6,14 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
+using MiniCRM.Api.Commands;
 using MiniCRM.Api.Endpoints;
 using MiniCRM.Api.Hubs;
 using MiniCRM.Api.Middleware;
 using MiniCRM.Api.Services;
 using MiniCRM.Application.Common.Interfaces;
 using MiniCRM.Application.Common.Models;
+using MiniCRM.Application.Common.Security;
 using MiniCRM.Infrastructure;
 using MiniCRM.Infrastructure.Data;
 using Serilog;
@@ -42,6 +44,9 @@ try
     builder.Services.AddOpenApi();
     builder.Services.AddSignalR();
     builder.Services.AddScoped<ICrmNotificationService, CrmNotificationService>();
+    // Open SignalR connections per user, so revoking a user's sessions also closes their live sockets.
+    builder.Services.AddSingleton<HubConnectionRegistry>();
+    builder.Services.AddSingleton<IRealtimeConnectionTerminator>(sp => sp.GetRequiredService<HubConnectionRegistry>());
 
     // Outbound WhatsApp Cloud API client (typed HttpClient; tests replace the primary handler).
     builder.Services.AddHttpClient<IWhatsAppMessageSender, MiniCRM.Infrastructure.Services.WhatsAppCloudApiSender>(client =>
@@ -111,6 +116,27 @@ try
         };
         options.Events = new JwtBearerEvents
         {
+            // Every access token must carry the user's current security stamp. Password change/reset and
+            // deactivation rotate the stamp, which signs the user out everywhere on the very next request.
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var subject = principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                    ?? principal?.FindFirst("sub")?.Value;
+                var stamp = principal?.FindFirst(AuthClaimTypes.SecurityStamp)?.Value;
+
+                if (!Guid.TryParse(subject, out var userId) || string.IsNullOrEmpty(stamp))
+                {
+                    context.Fail("Session is no longer valid.");
+                    return;
+                }
+
+                var validator = context.HttpContext.RequestServices.GetRequiredService<IUserSessionValidator>();
+                if (!await validator.IsSessionValidAsync(userId, stamp, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("Session is no longer valid.");
+                }
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -177,6 +203,13 @@ try
 
     var app = builder.Build();
 
+    // Server-console recovery: `dotnet MiniCRM.Api.dll reset-platform-owner [--email x]` (never over HTTP).
+    if (args.Length > 0 && args[0] == BreakGlassCommand.Name)
+    {
+        Environment.ExitCode = await BreakGlassCommand.RunAsync(app.Services, args.Skip(1).ToArray());
+        return;
+    }
+
     // Seed default Platform Owner (skip during testing environment)
     if (!app.Environment.IsEnvironment("Testing"))
     {
@@ -206,6 +239,7 @@ try
     app.UseRateLimiter();
 
     app.UseAuthentication();
+    app.UseMiddleware<PasswordChangeRequiredMiddleware>();
     app.UseMiddleware<TenantResolutionMiddleware>();
     app.UseAuthorization();
 
@@ -250,6 +284,7 @@ try
 
     // Phase 4 Endpoints
     app.MapAuthEndpoints();
+    app.MapPasswordEndpoints();
     app.MapPlatformEndpoints();
     app.MapCompanyEndpoints();
 

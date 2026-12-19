@@ -20,6 +20,13 @@ public static class DependencyInjection
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IAuthService, AuthService>();
+        // Session & credential security (security stamp checks, sign-out everywhere, audit, admin resets).
+        services.AddMemoryCache();
+        services.AddSingleton<IUserSessionValidator, UserSessionValidator>();
+        services.TryAddSingleton<IRealtimeConnectionTerminator, NoOpRealtimeConnectionTerminator>();
+        services.AddScoped<ISessionRevocationService, SessionRevocationService>();
+        services.AddScoped<SecurityAuditLog>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<ICompanyService, CompanyService>();
         services.AddScoped<IEmployeeService, EmployeeService>();
         services.AddScoped<ILeadActivityService, LeadActivityService>();

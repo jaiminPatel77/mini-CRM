@@ -94,12 +94,12 @@ public class WhatsAppWebhookIntegrationTests : IClassFixture<CustomWebApplicatio
             CompanyCode: codeA,
             AdminFullName: "WhatsApp Admin",
             AdminEmail: $"admin_{codeA.ToLower()}@watest.local",
-            AdminPassword: "Admin@Password123!"
+            AdminPassword: "Garnet-Willow-Raft-35"
         ));
         compResponse.EnsureSuccessStatusCode();
 
         // 2. Login as Company Admin and register a WhatsApp account
-        var adminToken = await GetTokenAsync($"admin_{codeA.ToLower()}@watest.local", "Admin@Password123!");
+        var adminToken = await GetTokenAsync($"admin_{codeA.ToLower()}@watest.local", "Garnet-Willow-Raft-35");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var phoneNumberId = "phone_" + Guid.NewGuid().ToString("N")[..8];
